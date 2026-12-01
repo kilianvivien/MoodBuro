@@ -1599,6 +1599,29 @@ pub fn timetable_discard(
     Ok(())
 }
 #[tauri::command]
+pub fn timetable_upcoming(
+    webview: tauri::Webview,
+    app: AppHandle,
+    site_id: String,
+    user_id: i64,
+    from: String,
+    days: u32,
+) -> Result<crate::timetable::upcoming::UpcomingSessions, String> {
+    shell(&webview)?;
+    crate::timetable::upcoming::read(&app, &site_id, user_id, &from, days)
+}
+#[tauri::command]
+pub fn timetable_next_menu(
+    webview: tauri::Webview,
+    app: AppHandle,
+    site_id: String,
+    user_id: i64,
+    left: f64,
+) -> Result<(), String> {
+    shell(&webview)?;
+    crate::timetable::upcoming::popup_next(&app, site_id, user_id, left)
+}
+#[tauri::command]
 pub fn timetable_weeks(
     webview: tauri::Webview,
     app: AppHandle,
@@ -1732,7 +1755,11 @@ pub async fn timetable_calendar_enable(
     shell(&webview)?;
     // Waits for the macOS permission prompt and the first sync.
     tauri::async_runtime::spawn_blocking(move || {
-        crate::timetable_calendar::enable(&app, &site_id, user_id)
+        let result = crate::timetable_calendar::enable(&app, &site_id, user_id);
+        if result.is_ok() {
+            crate::timetable::upcoming::changed(&app);
+        }
+        result
     })
     .await
     .map_err(|_| "CALENDAR_FAILED".to_owned())?
@@ -1745,5 +1772,7 @@ pub fn timetable_calendar_disable(
     user_id: i64,
 ) -> Result<(), String> {
     shell(&webview)?;
-    crate::timetable_calendar::disable(&app, &site_id, user_id)
+    crate::timetable_calendar::disable(&app, &site_id, user_id)?;
+    crate::timetable::upcoming::changed(&app);
+    Ok(())
 }

@@ -736,6 +736,21 @@ const demoResources: OfflineResource[] = [
     bytes: null,
   },
 ];
+const demoTimetableResource: OfflineResource = {
+  key: "c".repeat(64),
+  moduleId: 33,
+  sectionId: 1,
+  sectionName: "Week 1",
+  activityName: "Weekly timetable",
+  filename: "Edt exemple de la semaine.pdf",
+  bytes: 182_784,
+};
+
+function demoCourseResources(course: OfflineCourse) {
+  return course.siteId === "demo-2" && course.courseId === 201
+    ? [...demoResources, demoTimetableResource]
+    : demoResources;
+}
 export interface Bookmark {
   id: string;
   siteId: string;
@@ -1103,7 +1118,7 @@ export const ipc = {
         )
       : demo
         ? Promise.resolve({
-            items: demoResources.map((r) => ({ ...r })),
+            items: demoCourseResources(course).map((r) => ({ ...r })),
             skipped: 1,
           })
         : desktopFeature(),
@@ -1130,7 +1145,7 @@ export const ipc = {
     if (!demo) return desktopFeature();
     await pause(600);
     return keys.map((key) => {
-      const resource = demoResources.find((r) => r.key === key);
+      const resource = demoCourseResources(course).find((r) => r.key === key);
       if (!resource)
         return {
           key,

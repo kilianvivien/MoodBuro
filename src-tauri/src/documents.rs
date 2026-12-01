@@ -14,6 +14,14 @@ pub fn supported(filename: &str) -> bool {
         })
 }
 
+#[cfg(any(target_os = "macos", test))]
+fn timetable_pdf(filename: &std::path::Path, wwwroot: &str) -> bool {
+    filename
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+        && md_inspcal::supports_site(wwwroot)
+}
+
 pub async fn preview(app: &AppHandle, id: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -79,7 +87,7 @@ pub fn close_site(app: &AppHandle, site: &str) {
 #[cfg(target_os = "macos")]
 mod native {
     use super::*;
-    use crate::AppState;
+    use crate::{timetable::Source, AppState};
     use tauri::Manager;
 
     pub fn open(app: &AppHandle, id: &str) -> Result<(), String> {
@@ -98,6 +106,24 @@ mod native {
             .download(id)
             .map_err(|_| "Could not read download history.")?
             .ok_or("This download is unavailable.")?;
+        let timetable = store
+            .sites()
+            .ok()
+            .and_then(|sites| {
+                sites
+                    .into_iter()
+                    .find(|site| site.id == item.site_id && timetable_pdf(&path, &site.wwwroot))
+            })
+            .map(|site| {
+                timetable_action(
+                    app,
+                    site.id,
+                    site.user_id,
+                    Source::Download {
+                        download_id: item.id.clone(),
+                    },
+                )
+            });
         drop(store);
         let handle = app.clone();
         let download = id.to_owned();
@@ -107,6 +133,7 @@ mod native {
             &item.filename,
             &path,
             Box::new(move || crate::downloads::path(&handle, &download, false, true)),
+            timetable,
         )
     }
     pub fn open_offline(
@@ -122,6 +149,20 @@ mod native {
         }
         let handle = app.clone();
         let (site_id, copy_id) = (site.to_owned(), copy.id.clone());
+        let timetable = crate::timetable::supported_site(app, site, user)
+            .ok()
+            .filter(|site| timetable_pdf(&path, &site.wwwroot))
+            .map(|site| {
+                timetable_action(
+                    app,
+                    site.id,
+                    user,
+                    Source::OfflineCopy {
+                        course_id: course,
+                        copy_id: copy.id.clone(),
+                    },
+                )
+            });
         window(
             app,
             // Same prefix as downloads: `close_site` and the three-window limit apply.
@@ -129,14 +170,28 @@ mod native {
             &copy.filename,
             &path,
             Box::new(move || crate::offline::copy_path(&handle, &site_id, course, user, &copy_id)),
+            timetable,
         )
     }
+    fn timetable_action(
+        app: &AppHandle,
+        site: String,
+        user: i64,
+        source: Source,
+    ) -> crate::native_preview::OpenTimetable {
+        let app = app.clone();
+        Box::new(move || {
+            crate::timetable::upcoming::open_reader_source(&app, &site, user, source.clone())
+        })
+    }
+
     fn window(
         app: &AppHandle,
         label: String,
         title: &str,
         path: &std::path::Path,
         resolve: crate::native_preview::ResolvePath,
+        timetable: Option<crate::native_preview::OpenTimetable>,
     ) -> Result<(), String> {
         let appearance = app
             .state::<AppState>()
@@ -174,16 +229,21 @@ mod native {
             .visible(false)
             .build()
             .map_err(|_| "Could not preview this document.")?;
-        let result =
-            crate::native_preview::mount(&window, path, crate::menus::french(app), resolve)
-                .and_then(|()| {
-                    window
-                        .show()
-                        .map_err(|_| "Could not preview this document.")?;
-                    window
-                        .set_focus()
-                        .map_err(|_| "Could not preview this document.".into())
-                });
+        let result = crate::native_preview::mount(
+            &window,
+            path,
+            crate::menus::french(app),
+            resolve,
+            timetable,
+        )
+        .and_then(|()| {
+            window
+                .show()
+                .map_err(|_| "Could not preview this document.")?;
+            window
+                .set_focus()
+                .map_err(|_| "Could not preview this document.".into())
+        });
         if result.is_err() {
             let _ = window.close();
         }
@@ -194,6 +254,17 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_pdf_from_the_supported_site_gets_the_timetable_action() {
+        let site = md_inspcal::supported_origin()
+            .unwrap()
+            .ascii_serialization();
+        let path = std::path::Path::new;
+        assert!(timetable_pdf(path("lecture.PDF"), &site));
+        assert!(!timetable_pdf(path("lecture.docx"), &site));
+        assert!(!timetable_pdf(path("lecture.pdf"), "https://example.org"));
+    }
+
     #[test]
     fn only_supported_documents_enter_the_native_reader() {
         for name in ["notes.PDF", "lesson.docx", "budget.xlsx", "slides.pptx"] {

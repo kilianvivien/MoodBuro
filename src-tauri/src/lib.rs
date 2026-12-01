@@ -107,6 +107,7 @@ pub fn run() {
         .manage(uploads::State::default())
         .manage(updates::State::default())
         .manage(timetable::State::default())
+        .manage(tray::TimetableSchedule::default())
         .manage(timetable_review::Drafts::default())
         .manage(timetable_calendar::Worker::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -286,6 +287,8 @@ pub fn run() {
             commands::timetable_review,
             commands::timetable_commit,
             commands::timetable_discard,
+            commands::timetable_upcoming,
+            commands::timetable_next_menu,
             commands::timetable_weeks,
             commands::timetable_week,
             commands::timetable_edit,

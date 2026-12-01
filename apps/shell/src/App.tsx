@@ -43,6 +43,7 @@ import {
   type TimetableStatus,
 } from "./lib/timetable";
 import { TimetableSettings } from "./views/TimetableSettings";
+import { NextSession } from "./components/NextSession";
 import { Toolbar } from "./components/Toolbar";
 import { Uploads } from "./views/Uploads";
 import { Downloads } from "./views/Downloads";
@@ -114,20 +115,20 @@ export default function App() {
       .catch(() => setTimetableStatus(null));
   }, [sites]);
   /** Read a timetable in Agenda › Week, from any entry point. */
-  const openTimetable = useEffectEvent(
-    (siteId: string, source: TimetableSource) =>
-      showTimetable(siteId, { source }),
-  );
+  function openTimetable(siteId: string, source: TimetableSource) {
+    showTimetable(siteId, { source });
+  }
   /** Agenda › Week for a timetable to read, or a saved week to show. */
-  const showTimetable = useEffectEvent(
-    (siteId: string, target: TimetableTarget) => {
-      setTimetableRequest((previous) => ({
-        ...target,
-        siteId,
-        revision: (previous?.revision ?? 0) + 1,
-      }));
-      void showLocal("agenda");
-    },
+  function showTimetable(siteId: string, target: TimetableTarget) {
+    setTimetableRequest((previous) => ({
+      ...target,
+      siteId,
+      revision: (previous?.revision ?? 0) + 1,
+    }));
+    void showLocal("agenda");
+  }
+  const onTimetableLink = useEffectEvent((siteId: string, intentId: string) =>
+    openTimetable(siteId, { kind: "linkIntent", intentId }),
   );
 
   useEffect(() => {
@@ -408,26 +409,39 @@ export default function App() {
     if (!isLocal(view)) setView("onboarding");
   });
   /** App-menu commands (Settings…, Add Organisation…); Rust already hid sites. */
-  const onNavigate = useEffectEvent((target: string) => {
-    if (target === "calendar-subscribe") {
-      setCalendarRequest((request) => request + 1);
-      void showLocal("agenda");
-    } else if (target === "settings") void showSettings();
-    else if (target === "onboarding") void showOnboarding();
-    else if (target === "bookmarks") showBookmarks();
-    else if (
-      target === "uploads" ||
-      target === "downloads" ||
-      target === "inbox" ||
-      target === "courses" ||
-      target === "agenda"
-    )
-      void showLocal(target);
-    else if (target === "quick-open") {
-      if (sites.length > 0) setPalette((open) => !open);
-      else leave();
-    }
-  });
+  const onNavigate = useEffectEvent(
+    (
+      target: string | (TimetableTarget & { siteId: string; userId: number }),
+    ) => {
+      if (typeof target !== "string") {
+        if (
+          sites.some(
+            (site) =>
+              site.id === target.siteId && site.userId === target.userId,
+          )
+        ) {
+          showTimetable(target.siteId, target);
+        }
+      } else if (target === "calendar-subscribe") {
+        setCalendarRequest((request) => request + 1);
+        void showLocal("agenda");
+      } else if (target === "settings") void showSettings();
+      else if (target === "onboarding") void showOnboarding();
+      else if (target === "bookmarks") showBookmarks();
+      else if (
+        target === "uploads" ||
+        target === "downloads" ||
+        target === "inbox" ||
+        target === "courses" ||
+        target === "agenda"
+      )
+        void showLocal(target);
+      else if (target === "quick-open") {
+        if (sites.length > 0) setPalette((open) => !open);
+        else leave();
+      }
+    },
+  );
   /** A choice in a sidebar context menu: `action` or `action:id`, named by Rust. */
   const onSidebarAction = useEffectEvent((payload: string) => {
     const split = payload.indexOf(":");
@@ -557,7 +571,9 @@ export default function App() {
       }),
       listen<string>("sites://changed", (e) => onSitesChanged(e.payload)),
       listen<string>("sites://removed", () => onSiteRemoved()),
-      listen<string>("shell://navigate", (e) => onNavigate(e.payload)),
+      listen<Parameters<typeof onNavigate>[0]>("shell://navigate", (e) =>
+        onNavigate(e.payload),
+      ),
       listen("uploads://selected", () =>
         setUploadRevision((revision) => revision + 1),
       ),
@@ -569,10 +585,7 @@ export default function App() {
       listen("assistant://toggle", () => void toggleAssistant()),
       // The native “Open as timetable” item in a Moodle link menu.
       listen<{ siteId: string; intentId: string }>("timetable://link", (e) =>
-        openTimetable(e.payload.siteId, {
-          kind: "linkIntent",
-          intentId: e.payload.intentId,
-        }),
+        onTimetableLink(e.payload.siteId, e.payload.intentId),
       ),
       listen("bookmarks://add", () => void onBookmarkAdd()),
       listen<string>("sidebar://action", (e) => onSidebarAction(e.payload)),
@@ -676,6 +689,20 @@ export default function App() {
           onDismissDownload={() => setDownloadFeedback(null)}
           onDownloads={() => void showDownloads()}
           paused={palette}
+          nextSession={
+            ready &&
+            view === "site" &&
+            site &&
+            timetableIds.includes(site.id) && (
+              <NextSession
+                key={`${site.id}:${site.userId}`}
+                site={site}
+                paused={palette}
+                onError={failed}
+                onShow={(target) => showTimetable(site.id, target)}
+              />
+            )
+          }
           onBookmark={
             view === "site" && desktop ? () => void addBookmark() : undefined
           }
@@ -739,6 +766,15 @@ export default function App() {
                 )
               }
               onFindTimetable={(id) => void openSite(id)}
+              onShowSession={(session) =>
+                showTimetable(session.siteId, {
+                  show: {
+                    date: session.date,
+                    uid: session.uid,
+                    weekKey: session.weekKey,
+                  },
+                })
+              }
               onSettings={() => void showSettings("notifications")}
               onOpenPage={(id) => void openPage(id, "calendar-export")}
               onOpenDay={(id, time) => void openPage(id, "calendar-day", time)}

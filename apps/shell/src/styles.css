@@ -515,6 +515,182 @@ ol {
   border-radius: var(--radius-xs);
   color: inherit;
 }
+.tool.next-session {
+  display: flex;
+  gap: 6px;
+  width: auto;
+  max-width: min(26vw, 240px);
+  padding: 0 6px 0 8px;
+  font-size: var(--text-small);
+  white-space: nowrap;
+  anchor-name: --next-session;
+}
+.next-session > svg {
+  flex-shrink: 0;
+}
+.next-session > svg:last-child {
+  color: var(--label-3);
+}
+/* Time first, in primary text, so the toolbar reads "14:00 Course" at a glance. */
+.next-session-when {
+  color: var(--label);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.next-session:disabled .next-session-when,
+:root[data-inactive] .next-session-when {
+  color: inherit;
+}
+.next-session-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Nothing to show: icon and chevron only, tightened to a compact pop-up. */
+.next-session:not(:has(.next-session-when)) {
+  gap: 2px;
+  padding: 0 4px 0 6px;
+}
+/* The trigger stays pressed while its preview is open, as a pop-up button. */
+.tool.next-session:has(+ .next-session-preview:popover-open) {
+  background: var(--fill-2);
+  color: var(--label);
+}
+.toolbar:has(.toolbar-alert, .download-feedback)
+  .next-session
+  :is(span, svg:last-child) {
+  display: none;
+}
+/* Icon only: a centred 28 pt square like every other toolbar item. */
+.toolbar:has(.toolbar-alert, .download-feedback) .tool.next-session {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+}
+@media (width < 1040px) {
+  .next-session-title {
+    display: none;
+  }
+}
+@media (width < 900px) {
+  .next-session :is(span, svg:last-child) {
+    display: none;
+  }
+  .tool.next-session {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+/* Browser preview only: the desktop app shows a native AppKit menu instead. */
+.next-session-preview {
+  inset: var(--toolbar-height) 12px auto auto;
+  width: min(400px, calc(100vw - 24px));
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-xl);
+  background: var(--elevated);
+  color: var(--label);
+  box-shadow: var(--shadow);
+}
+@supports (position-anchor: --next-session) {
+  .next-session-preview {
+    position-anchor: --next-session;
+    inset: auto;
+    /* Opens at the toolbar edge, where the native menu appears. */
+    top: var(--toolbar-height);
+    right: anchor(right);
+    position-try-fallbacks: flip-inline;
+  }
+}
+.next-session-preview:popover-open {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 1px;
+}
+.next-session-heading,
+.next-session-empty {
+  grid-column: 1 / -1;
+  padding: 4px 8px 2px;
+  font-size: var(--text-caption);
+  font-weight: 600;
+  color: var(--label-2);
+}
+.next-session-heading:not(:first-child) {
+  margin-top: 6px;
+}
+.next-session-empty {
+  padding: 8px;
+  font-weight: 400;
+}
+/* Time column shared by every row (subgrid), so times and titles line up. */
+.next-session-row {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  min-height: 28px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius-m);
+  background: transparent;
+  color: var(--label);
+  font: inherit;
+  font-size: var(--text-body);
+  line-height: 16px;
+  text-align: left;
+  transition: background-color var(--fast) var(--ease);
+}
+.next-session-row:hover {
+  background: var(--fill);
+}
+.next-session-row:active {
+  background: var(--fill-2);
+}
+.next-session-row-time {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.next-session-row-title,
+.next-session-row-day,
+.next-session-row-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.next-session-row-title {
+  font-weight: 500;
+}
+.next-session-row[data-tentative] .next-session-row-title {
+  font-style: italic;
+}
+.next-session-row-day,
+.next-session-row-meta {
+  font-size: var(--text-caption);
+  line-height: 14px;
+  color: var(--label-2);
+}
+.next-session-row-day {
+  font-variant-numeric: tabular-nums;
+}
+/* Show Timetable sits below a hairline, as after a menu separator. */
+.next-session-show {
+  position: relative;
+  display: block;
+  margin-top: 9px;
+}
+.next-session-show::before {
+  content: "";
+  position: absolute;
+  inset: -5px 8px auto;
+  height: 1px;
+  background: var(--separator);
+}
 /* Title above subtitle, as an NSWindow title/subtitle pair. */
 .toolbar-title {
   flex: 1;
@@ -1660,6 +1836,22 @@ ol {
   font-size: var(--text-caption);
   font-weight: 400;
   color: var(--label-2);
+}
+.agenda-session .row-subtitle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.agenda-session .row-subtitle > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agenda-session .row-subtitle > svg {
+  flex-shrink: 0;
+}
+.agenda-session[data-tentative] .row-title {
+  font-style: italic;
 }
 .tag {
   flex-shrink: 0;
@@ -3327,6 +3519,16 @@ div.assistant-text {
 }
 .choice-row .tag {
   display: inline-flex;
+}
+.choice-hit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 12px;
+  margin: -8px 0 -8px -12px;
+  padding: 8px 0 8px 12px;
 }
 
 .update-notes {

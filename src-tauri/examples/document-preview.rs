@@ -28,6 +28,15 @@ fn main() {
                     .min_inner_size(480., 360.)
                     .visible(false)
                     .build()?;
+                let timetable: Option<native_preview::OpenTimetable> = path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+                    .then(|| -> native_preview::OpenTimetable {
+                        Box::new(|| {
+                            eprintln!("Reader toolbar: Open as Timetable action routed.");
+                            Ok(())
+                        })
+                    });
                 native_preview::mount(
                     &window,
                     &path.canonicalize()?,
@@ -36,6 +45,7 @@ fn main() {
                         let path = path.clone();
                         move || path.canonicalize().map_err(|e| e.to_string())
                     }),
+                    timetable,
                 )
                 .map_err(std::io::Error::other)?;
                 window.show()?;

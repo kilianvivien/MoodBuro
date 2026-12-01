@@ -56,3 +56,12 @@ jobs:
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: pnpm tauri build --debug --no-bundle
       - run: target/debug/moodburo --inspcal-self-check
+  rust-advisories:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # glib 0.18 comes from the Linux-only GTK stack. Revisit before shipping Linux.
+      - run: cargo audit --ignore RUSTSEC-2024-0429

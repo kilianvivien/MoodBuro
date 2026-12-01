@@ -311,6 +311,16 @@ const en = {
       `${formatNumber("en", count)} ${plural("en", count) === "one" ? "event" : "events"}`,
     empty: "Nothing coming up",
     emptyHint: "Deadlines and events from your Moodle calendars appear here.",
+    emptyHintTimetable:
+      "Moodle deadlines, events and saved timetable sessions appear here.",
+    noSavedWeek: "No saved timetable covers these dates.",
+    noSessions: "No saved timetable sessions coming up.",
+    sessionsFailed: "Saved timetable sessions could not be shown.",
+    timetableExportHint: "Use the Timetable tab to export saved sessions.",
+    show: "Show",
+    showSession: (name: string) => `Show ${name} in the timetable`,
+    untilDay: (day: string) => `until ${day}`,
+    timeUnknown: "Time unset",
     kinds: {
       due: "Due",
       open: "Opens",
@@ -552,6 +562,17 @@ const en = {
     empty: "No results",
     emptyHint: "Search looks at course and activity names saved on this Mac.",
     hint: "↑ ↓ to choose · Return to open · Esc to close",
+  },
+  nextSession: {
+    menu: "Upcoming Sessions",
+    label: (summary: string) => `Upcoming sessions. ${summary}`,
+    current: "Now",
+    next: "Next",
+    later: "Later",
+    tomorrow: "Tomorrow",
+    none: "No sessions in the next 7 days",
+    noWeek: "No saved timetable week",
+    show: "Show Timetable",
   },
   toolbar: {
     inbox: "Notifications",
@@ -1283,6 +1304,17 @@ const fr: Messages = {
     empty: "Rien de prévu",
     emptyHint:
       "Les échéances et évènements de vos calendriers Moodle apparaissent ici.",
+    emptyHintTimetable:
+      "Les échéances Moodle, les évènements et les séances enregistrées apparaissent ici.",
+    noSavedWeek: "Aucun emploi du temps enregistré pour ces dates.",
+    noSessions: "Aucune séance enregistrée à venir.",
+    sessionsFailed: "Impossible d’afficher les séances enregistrées.",
+    timetableExportHint:
+      "Exportez les séances enregistrées depuis l’onglet Emploi du temps.",
+    show: "Afficher",
+    showSession: (name: string) => `Afficher ${name} dans l’emploi du temps`,
+    untilDay: (day: string) => `jusqu’au ${day}`,
+    timeUnknown: "Sans heure",
     kinds: {
       due: "À rendre",
       open: "Ouverture",
@@ -1539,6 +1571,17 @@ const fr: Messages = {
     emptyHint:
       "La recherche porte sur les noms de cours et d’activités enregistrés sur ce Mac.",
     hint: "↑ ↓ pour choisir · Retour pour ouvrir · Échap pour fermer",
+  },
+  nextSession: {
+    menu: "Séances à venir",
+    label: (summary: string) => `Séances à venir. ${summary}`,
+    current: "En cours",
+    next: "À suivre",
+    later: "Plus tard",
+    tomorrow: "Demain",
+    none: "Aucune séance dans les 7 prochains jours",
+    noWeek: "Aucune semaine enregistrée",
+    show: "Afficher l’emploi du temps",
   },
   toolbar: {
     inbox: "Notifications",

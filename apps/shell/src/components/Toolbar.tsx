@@ -22,6 +22,7 @@ import type {
 import { displayHost } from "../lib/site";
 import type { View } from "./Sidebar";
 import { useI18n } from "../i18n/context";
+import type { ReactNode } from "react";
 
 const icon = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 /** Tooltip of a toolbar item: its command name and the menu shortcut. */
@@ -44,6 +45,7 @@ export function Toolbar({
   onAssistant,
   assistantOpen = false,
   paused = false,
+  nextSession,
 }: {
   /** Shows or hides the AI assistant panel beside the content. */
   onAssistant?: () => void;
@@ -68,6 +70,7 @@ export function Toolbar({
   onBookmark?: () => void;
   /** Quick Open covers the Moodle view: page commands have nothing to act on. */
   paused?: boolean;
+  nextSession?: ReactNode;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -234,6 +237,7 @@ export function Toolbar({
           {alert}
           {session}
           {feedback}
+          {nextSession}
           {quickOpen}
           {onBookmark && (
             <button

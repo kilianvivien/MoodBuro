@@ -219,6 +219,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     app.on_menu_event(|app, event| {
         let id = event.id().as_ref();
         let view = if id == "add-site" { "onboarding" } else { id };
+        if crate::timetable::upcoming::handle_next_menu(app, id) {
+            return;
+        }
         if id == "ctx:check" {
             crate::notifications::check_now(app);
         } else if let Some(action) = id.strip_prefix("ctx:") {

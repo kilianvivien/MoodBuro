@@ -20,6 +20,7 @@ import {
   type WeekSummary,
   type WeekView,
 } from "../lib/timetable";
+import { parisToday } from "../lib/timetable-upcoming";
 import {
   Confirm,
   EmptyState,
@@ -43,7 +44,8 @@ import {
  * saved week to show with one session selected (from an assistant answer).
  */
 export type TimetableTarget =
-  { source: TimetableSource } | { show: { date: string; uid: string | null } };
+  | { source: TimetableSource }
+  | { show: { date: string; uid: string | null; weekKey?: string | null } };
 export type TimetableRequest = {
   revision: number;
   siteId: string;
@@ -51,16 +53,6 @@ export type TimetableRequest = {
 
 /** The preview on screen when Agenda was left, to show again on return. */
 let resumable: WeekView | null = null;
-
-/** Today in Paris, where the school's wall times live. */
-export function parisToday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 
 function newRequestId() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -105,10 +97,21 @@ export function Timetable({
   const errorText = useTimetableError();
   const [siteId, setSiteId] = useState(resumable?.siteId ?? sites[0]?.id ?? "");
   const site = sites.find((s) => s.id === siteId) ?? sites[0];
-  const [monday, setMonday] = useState(() =>
+  const [selectedMonday, setMonday] = useState(() =>
     mondayOf(resumable?.weekStart ?? parisToday()),
   );
-  const [weeks, setWeeks] = useState<WeekSummary[]>([]);
+  const [requestedWeek, setRequestedWeek] = useState<string>();
+  const [savedWeeks, setSavedWeeks] = useState<{
+    siteId: string;
+    userId: number;
+    items: WeekSummary[];
+  }>();
+  const weeks =
+    savedWeeks &&
+    savedWeeks.siteId === site?.id &&
+    savedWeeks.userId === site.userId
+      ? savedWeeks.items
+      : [];
   // A preview survives a trip to Moodle (a session link) and back.
   const [week, setWeekState] = useState<WeekView | null>(() => resumable);
   const setWeek = (next: WeekView | null) => {
@@ -132,10 +135,18 @@ export function Timetable({
   const [mondayInput, setMondayInput] = useState("");
   // Only the newest review answer is shown; older ones are ignored.
   const reviewTicket = useRef(0);
+  const weeksTicket = useRef(0);
   const handled = useRef<TimetableRequest | null>(null);
+  const focusSession = useRef<string | null>(null);
+  const sessionHeading = useRef<HTMLHeadingElement>(null);
 
   const draft = week && week.mode !== "saved" ? week : null;
-  const savedHere = weeks.find((w) => mondayOf(w.weekStart) === monday) ?? null;
+  const keyedWeek = weeks.find((w) => w.weekKey === requestedWeek);
+  const monday = keyedWeek ? mondayOf(keyedWeek.weekStart) : selectedMonday;
+  const savedHere =
+    (requestedWeek
+      ? keyedWeek
+      : weeks.find((w) => mondayOf(w.weekStart) === monday)) ?? null;
   const range = (start: string, end: string) => {
     const format = new Intl.DateTimeFormat(locale, {
       day: "numeric",
@@ -147,8 +158,10 @@ export function Timetable({
 
   const reloadWeeks = useCallback(async () => {
     if (!site) return [];
+    const ticket = ++weeksTicket.current;
     const list = await timetable.weeks(site.id, site.userId);
-    setWeeks(list);
+    if (ticket === weeksTicket.current)
+      setSavedWeeks({ siteId: site.id, userId: site.userId, items: list });
     return list;
   }, [site]);
 
@@ -183,7 +196,13 @@ export function Timetable({
     return () => {
       current = false;
     };
-  }, [savedHere?.weekKey, savedHere?.revision, site?.id, draft === null]);
+  }, [
+    savedHere?.weekKey,
+    savedHere?.revision,
+    site?.id,
+    site?.userId,
+    draft === null,
+  ]);
 
   async function prepare(
     source: TimetableSource,
@@ -204,6 +223,7 @@ export function Timetable({
       );
       setSiteId(target.id);
       setWeek(view);
+      setRequestedWeek(undefined);
       setMonday(mondayOf(view.weekStart));
       setPhase({ kind: "idle" });
       if (view.mode === "unchanged") setNotice(t.timetable.unchanged);
@@ -233,7 +253,9 @@ export function Timetable({
       setError(null);
       setNotice(null);
       setSiteId(target.id);
+      setRequestedWeek(request.show.weekKey ?? undefined);
       setMonday(mondayOf(request.show.date));
+      focusSession.current = request.show.uid;
       setSelected(request.show.uid);
       return;
     }
@@ -384,11 +406,19 @@ export function Timetable({
     setDirection(next < monday ? "previous" : next > monday ? "next" : "none");
     setSelected(null);
     setNotice(null);
+    setRequestedWeek(undefined);
     setMonday(next);
   };
 
-  if (!site) return null;
   const sessions = week?.sessions ?? [];
+  const selectedSession = sessions.find((s) => s.uid === selected) ?? null;
+  useEffect(() => {
+    if (selectedSession && selectedSession.uid === focusSession.current) {
+      sessionHeading.current?.focus();
+      focusSession.current = null;
+    }
+  }, [selectedSession]);
+  if (!site) return null;
   const pending = pendingUids(
     week?.questions ?? null,
     week?.choices ?? {
@@ -399,7 +429,6 @@ export function Timetable({
       sport: {},
     },
   );
-  const selectedSession = sessions.find((s) => s.uid === selected) ?? null;
   const questionList: QuestionSession[] = week?.questions
     ? [
         ...week.questions.groups,
@@ -827,6 +856,7 @@ export function Timetable({
           </div>
           {(selectedSession || selectedQuestion) && (
             <SessionDetails
+              headingRef={sessionHeading}
               session={selectedSession}
               question={selectedQuestion}
               questions={draft?.questions ?? null}

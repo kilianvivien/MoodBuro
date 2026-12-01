@@ -1,4 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import type { AssistantSessionCard } from "../ipc";
 import { previewFlags } from "./window";
 
 /** Timetable weeks read by the native engine (INSP Moodle only). */
@@ -112,6 +114,19 @@ export interface WeekSummary {
   sessions: number;
   tentative: number;
 }
+export interface UpcomingSession extends AssistantSessionCard {
+  weekKey: string;
+  uid: string;
+  title: string;
+  module: string | null;
+  startAt: number | null;
+  endAt: number | null;
+  locationNote: string | null;
+}
+export interface UpcomingSessions {
+  hasSavedWeek: boolean;
+  sessions: UpcomingSession[];
+}
 export type TimetableSource =
   | { kind: "courseResource"; courseId: number; resourceKey: string }
   | { kind: "offlineCopy"; courseId: number; copyId: string }
@@ -164,6 +179,8 @@ export const defaultOptions = (): TimetableOptions => ({
 
 const desktop = isTauri();
 const demo = !desktop && import.meta.env.DEV && previewFlags().demo;
+const changedEvent = "timetable://changed";
+const demoChanged = () => window.dispatchEvent(new Event(changedEvent));
 
 // ---- Browser preview (`?demo`): one neutral sample week, in memory. ----
 const iso = (date: Date) =>
@@ -174,7 +191,7 @@ function monday(offsetWeeks = 0) {
   return new Date(
     now.getFullYear(),
     now.getMonth(),
-    now.getDate() - day + offsetWeeks * 7,
+    now.getDate() - day + (offsetWeeks + Number(day >= 5)) * 7,
   );
 }
 function demoSession(
@@ -419,7 +436,71 @@ const delay = <T>(value: T, ms = 350) =>
   new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
 const unavailable = () => Promise.reject(new Error("ENGINE_UNAVAILABLE"));
 
+if (demo) {
+  demoSaved = {
+    ...demoView("saved", emptyChoices(), demoPreferences),
+    savedRevision: 1,
+  };
+}
+
 export const timetable = {
+  nextMenu: (siteId: string, userId: number, left: number) =>
+    invoke<void>("timetable_next_menu", { siteId, userId, left }),
+  onChanged: (refresh: () => void): Promise<() => void> => {
+    if (desktop) return listen(changedEvent, refresh);
+    if (!demo) return Promise.resolve(() => {});
+    window.addEventListener(changedEvent, refresh);
+    return Promise.resolve(() =>
+      window.removeEventListener(changedEvent, refresh),
+    );
+  },
+  onFocus: (refresh: () => void): Promise<() => void> => {
+    if (desktop)
+      return listen<boolean>("window://focused", (event) => {
+        if (event.payload) refresh();
+      });
+    window.addEventListener("focus", refresh);
+    return Promise.resolve(() => window.removeEventListener("focus", refresh));
+  },
+  upcoming: (
+    siteId: string,
+    userId: number,
+    from: string,
+    days: number,
+  ): Promise<UpcomingSessions> => {
+    if (desktop)
+      return invoke("timetable_upcoming", { siteId, userId, from, days });
+    const last = new Date(`${from}T00:00:00Z`);
+    last.setUTCDate(last.getUTCDate() + days - 1);
+    const through = last.toISOString().slice(0, 10);
+    const week = demo && siteId === "demo-2" && userId === 2 ? demoSaved : null;
+    return Promise.resolve({
+      hasSavedWeek: !!week && week.weekStart <= through && week.weekEnd >= from,
+      sessions: week
+        ? week.sessions
+            .filter(
+              (s) => !s.cancelled && s.date <= through && s.lastDate >= from,
+            )
+            .map((s) => ({
+              weekKey: week.weekKey,
+              uid: s.uid,
+              title: s.title,
+              module: s.module,
+              date: s.date,
+              lastDate: s.lastDate,
+              start: s.start,
+              end: s.end,
+              startAt: s.startAt,
+              endAt: s.endAt,
+              allDay: s.allDay,
+              tentative: s.tentative,
+              remote: s.remote,
+              location: s.location ?? s.locationNote,
+              locationNote: s.locationNote,
+            }))
+        : [],
+    });
+  },
   status: (): Promise<TimetableStatus> =>
     desktop
       ? invoke("timetable_status")
@@ -493,6 +574,7 @@ export const timetable = {
     };
     demoPreferences = { ...demoDraft.options, splitByModule: false };
     demoDraft = null;
+    demoChanged();
     return delay(demoSaved, 200);
   },
   discard: (draftId: string): Promise<void> => {
@@ -562,6 +644,7 @@ export const timetable = {
         expectedWeekRevision,
       });
     demoSaved = null;
+    demoChanged();
     return Promise.resolve();
   },
   preferences: (siteId: string, userId: number): Promise<TimetableOptions> =>
@@ -622,12 +705,14 @@ export const timetable = {
     if (desktop) return invoke("timetable_calendar_enable", { siteId, userId });
     if (!demo) return unavailable();
     demoCalendar = true;
+    demoChanged();
     return delay({ saved: demoSaved?.sessions.length ?? 0, removed: 0 }, 500);
   },
   calendarDisable: (siteId: string, userId: number): Promise<void> => {
     if (desktop)
       return invoke("timetable_calendar_disable", { siteId, userId });
     demoCalendar = false;
+    demoChanged();
     return Promise.resolve();
   },
   /** Opens a session link: in MoodBuro's Moodle view for the school's own pages. */

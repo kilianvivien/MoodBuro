@@ -14,6 +14,8 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
+pub mod upcoming;
+
 /// Stable error codes; the shell translates them (`t.timetable.errors`).
 pub mod code {
     pub const UNSUPPORTED_SITE: &str = "UNSUPPORTED_SITE";
@@ -27,6 +29,7 @@ pub mod code {
     pub const ACCESS_DENIED: &str = "ACCESS_DENIED";
     pub const RECONNECT: &str = "RECONNECT";
     pub const STORAGE: &str = "STORAGE";
+    pub const INVALID_RANGE: &str = "INVALID_RANGE";
 }
 
 const INTENT_TTL: Duration = Duration::from_secs(60);
@@ -36,7 +39,7 @@ const MAX_COURSE_SCAN: usize = 40;
 
 /// Where a timetable PDF comes from. Every variant is resolved and
 /// re-validated in Rust against the current account.
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",
@@ -92,11 +95,13 @@ pub fn supported_site(
     site_id: &str,
     user_id: i64,
 ) -> Result<md_store::Site, String> {
-    let site = app
-        .state::<AppState>()
-        .store
-        .lock()
-        .map_err(|_| code::STORAGE)?
+    let state = app.state::<AppState>();
+    let store = state.store.lock().map_err(|_| code::STORAGE)?;
+    account(&store, site_id, user_id)
+}
+
+fn account(store: &md_store::Store, site_id: &str, user_id: i64) -> Result<md_store::Site, String> {
+    let site = store
         .sites()
         .map_err(|_| code::STORAGE)?
         .into_iter()

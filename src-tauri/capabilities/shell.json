@@ -14,6 +14,8 @@
     "allow-timetable-review",
     "allow-timetable-commit",
     "allow-timetable-discard",
+    "allow-timetable-upcoming",
+    "allow-timetable-next-menu",
     "allow-timetable-weeks",
     "allow-timetable-week",
     "allow-timetable-edit",

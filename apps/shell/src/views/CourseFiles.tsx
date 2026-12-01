@@ -1,5 +1,5 @@
 import { Confirmation } from "./Downloads";
-import { looksLikeTimetable } from "../lib/timetable";
+import { looksLikeTimetable, type TimetableSource } from "../lib/timetable";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -44,6 +44,7 @@ export function ResourceFiles({
   scheduled = [],
   busy,
   onToggle,
+  onTimetable,
 }: {
   items: OfflineResource[];
   selected: readonly string[];
@@ -51,6 +52,7 @@ export function ResourceFiles({
   scheduled?: readonly string[];
   busy: boolean;
   onToggle: (key: string) => void;
+  onTimetable?: (item: OfflineResource) => void;
 }) {
   const { t, locale } = useI18n();
   return (
@@ -60,57 +62,71 @@ export function ResourceFiles({
         const copies = saved.filter((copy) => copy.resourceKey === item.key);
         return (
           <li key={item.key}>
-            <label className="list-row choice-row">
-              <input
-                className="checkbox"
-                type="checkbox"
-                checked={selected.includes(item.key)}
-                disabled={busy || tooLarge}
-                onChange={() => onToggle(item.key)}
-              />
-              <FileIcon name={item.filename} />
-              <span className="row-text">
-                <span className="row-title" title={item.filename}>
-                  {item.filename}
+            <div className="list-row choice-row">
+              <label className="choice-hit">
+                <input
+                  className="checkbox"
+                  type="checkbox"
+                  checked={selected.includes(item.key)}
+                  disabled={busy || tooLarge}
+                  onChange={() => onToggle(item.key)}
+                />
+                <FileIcon name={item.filename} />
+                <span className="row-text">
+                  <span className="row-title" title={item.filename}>
+                    {item.filename}
+                  </span>
+                  <span className="row-subtitle">
+                    {[
+                      item.sectionName,
+                      item.activityName,
+                      item.bytes === null
+                        ? t.offline.unknownSize
+                        : t.offline.bytes(
+                            new Intl.NumberFormat(locale).format(item.bytes),
+                          ),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {tooLarge && (
+                    <span className="row-subtitle warning">
+                      {t.offline.tooLarge}
+                    </span>
+                  )}
                 </span>
-                <span className="row-subtitle">
-                  {[
-                    item.sectionName,
-                    item.activityName,
-                    item.bytes === null
-                      ? t.offline.unknownSize
-                      : t.offline.bytes(
-                          new Intl.NumberFormat(locale).format(item.bytes),
-                        ),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-                {tooLarge && (
-                  <span className="row-subtitle warning">
-                    {t.offline.tooLarge}
+                {scheduled.includes(item.key) && (
+                  <span className="tag" title={t.sync.selected}>
+                    <RefreshCw size={11} strokeWidth={2} aria-hidden="true" />
+                    <span className="visually-hidden">{t.sync.selected}</span>
                   </span>
                 )}
-              </span>
-              {scheduled.includes(item.key) && (
-                <span className="tag" title={t.sync.selected}>
-                  <RefreshCw size={11} strokeWidth={2} aria-hidden="true" />
-                  <span className="visually-hidden">{t.sync.selected}</span>
+                <span
+                  className="tag"
+                  data-kind={
+                    copies.some((copy) => copy.available) ? "saved" : undefined
+                  }
+                >
+                  {copies.some((copy) => copy.available)
+                    ? t.offline.available
+                    : copies.length > 0
+                      ? t.offline.copyMissing
+                      : t.offline.notSaved}
                 </span>
+              </label>
+              {onTimetable && looksLikeTimetable(item.filename) && (
+                <button
+                  type="button"
+                  className="button small icon"
+                  disabled={busy || tooLarge}
+                  title={t.timetable.openAsTimetable}
+                  aria-label={t.timetable.openAsTimetableLabel(item.filename)}
+                  onClick={() => onTimetable(item)}
+                >
+                  <CalendarDays size={13} strokeWidth={2} aria-hidden="true" />
+                </button>
               )}
-              <span
-                className="tag"
-                data-kind={
-                  copies.some((copy) => copy.available) ? "saved" : undefined
-                }
-              >
-                {copies.some((copy) => copy.available)
-                  ? t.offline.available
-                  : copies.length > 0
-                    ? t.offline.copyMissing
-                    : t.offline.notSaved}
-              </span>
-            </label>
+            </div>
           </li>
         );
       })}
@@ -379,7 +395,7 @@ export function CourseFiles({
   onBack: () => void;
   onOpen: () => void;
   /** Present only when the course's organisation has timetables. */
-  onTimetable?: (copy: OfflineCopy) => void;
+  onTimetable?: (source: TimetableSource) => void;
 }) {
   const { t, locale } = useI18n();
   const [sync, setSync] = useState<CourseSync | null>(null);
@@ -718,7 +734,15 @@ export function CourseFiles({
               setRemovalResult(null);
               setRemoving(copy);
             }}
-            onTimetable={onTimetable}
+            onTimetable={
+              onTimetable &&
+              ((copy) =>
+                onTimetable({
+                  kind: "offlineCopy",
+                  courseId: copy.courseId,
+                  copyId: copy.id,
+                }))
+            }
             failedKeys={failedKeys}
           />
         )}
@@ -747,6 +771,15 @@ export function CourseFiles({
                 saved={saved}
                 scheduled={sync?.keys}
                 busy={busy}
+                onTimetable={
+                  onTimetable &&
+                  ((item) =>
+                    onTimetable({
+                      kind: "courseResource",
+                      courseId: course.id,
+                      resourceKey: item.key,
+                    }))
+                }
                 onToggle={(key) =>
                   setSelected((current) =>
                     current.includes(key)

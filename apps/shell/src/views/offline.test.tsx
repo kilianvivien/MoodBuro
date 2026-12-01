@@ -75,6 +75,29 @@ describe("offline course files", () => {
     expect(html).toContain('aria-label="Refresh offline copy of notes.pdf"');
     expect(html).not.toContain('disabled=""');
   });
+  it("opens available timetable PDFs through a button outside the save checkbox", () => {
+    const timetable = {
+      ...resource,
+      key: "timetable",
+      filename: "EDT semaine du 16 novembre.pdf",
+    };
+    const files = (onTimetable?: (item: OfflineResource) => void) =>
+      render(
+        <ResourceFiles
+          items={[resource, timetable]}
+          selected={[]}
+          saved={[]}
+          busy={false}
+          onToggle={vi.fn()}
+          onTimetable={onTimetable}
+        />,
+      );
+    expect(files(vi.fn())).toMatch(
+      /<\/label><button[^>]+aria-label="Open EDT semaine du 16 novembre.pdf as a timetable"/,
+    );
+    expect(files(vi.fn())).not.toContain("Open notes.pdf as a timetable");
+    expect(files()).not.toContain("as a timetable");
+  });
   it("offers Open as Timetable only for timetable PDFs on supported sites", () => {
     const timetable = { ...copy, filename: "EDT semaine du 16 novembre.pdf" };
     const offered = render(

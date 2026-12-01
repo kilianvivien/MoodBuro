@@ -20,11 +20,13 @@ use std::{
 };
 
 pub type ResolvePath = Box<dyn Fn() -> Result<PathBuf, String>>;
+pub type OpenTimetable = Box<dyn Fn() -> Result<(), String>>;
 struct Ivars {
     root: Retained<NSView>,
     zoom: Option<Retained<NSScrollView>>,
     window: Retained<NSWindow>,
     path: ResolvePath,
+    timetable: Option<OpenTimetable>,
     position: Retained<NSTextField>,
     fr: bool,
 }
@@ -46,7 +48,7 @@ fn pdf_in(root: &NSView, depth: usize) -> Option<Retained<PDFView>> {
         .find_map(|child| pdf_in(&child, depth + 1))
 }
 
-const ITEMS: [&str; 10] = [
+const ITEMS: [&str; 11] = [
     "previous",
     "next",
     "position",
@@ -54,15 +56,17 @@ const ITEMS: [&str; 10] = [
     "zoom-in",
     "fit",
     "NSToolbarFlexibleSpaceItem",
+    "timetable",
     "open",
     "reveal",
     "fullscreen",
 ];
-fn identifiers(paged: bool) -> Retained<NSArray<NSToolbarItemIdentifier>> {
+fn identifiers(paged: bool, timetable: bool) -> Retained<NSArray<NSToolbarItemIdentifier>> {
     NSArray::from_retained_slice(
         &ITEMS
             .iter()
             .filter(|id| paged || !matches!(**id, "previous" | "next"))
+            .filter(|id| timetable || **id != "timetable")
             .map(|id| NSString::from_str(id))
             .collect::<Vec<_>>(),
     )
@@ -81,6 +85,8 @@ fn label(id: &str, fr: bool) -> (&'static str, &'static str) {
         ("zoom-in", true) => ("Agrandir", "plus.magnifyingglass"),
         ("fit", false) => ("Fit to Window", "arrow.up.left.and.arrow.down.right"),
         ("fit", true) => ("Adapter à la fenêtre", "arrow.up.left.and.arrow.down.right"),
+        ("timetable", false) => ("Open as Timetable", "calendar"),
+        ("timetable", true) => ("Ouvrir comme emploi du temps", "calendar"),
         ("open", false) => ("Open in Default App", "arrow.up.forward.app"),
         ("open", true) => (
             "Ouvrir dans l’application par défaut",
@@ -101,9 +107,9 @@ define_class!(
     unsafe impl NSObjectProtocol for ReaderToolbar {}
     unsafe impl NSToolbarDelegate for ReaderToolbar {
         #[unsafe(method_id(toolbarDefaultItemIdentifiers:))]
-        fn defaults(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> { identifiers(self.ivars().zoom.is_none()) }
+        fn defaults(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> { identifiers(self.ivars().zoom.is_none(), self.ivars().timetable.is_some()) }
         #[unsafe(method_id(toolbarAllowedItemIdentifiers:))]
-        fn allowed(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> { identifiers(self.ivars().zoom.is_none()) }
+        fn allowed(&self, _toolbar: &NSToolbar) -> Retained<NSArray<NSToolbarItemIdentifier>> { identifiers(self.ivars().zoom.is_none(), self.ivars().timetable.is_some()) }
         #[unsafe(method_id(toolbar:itemForItemIdentifier:willBeInsertedIntoToolbar:))]
         fn item(&self, _toolbar: &NSToolbar, id: &NSToolbarItemIdentifier, _insert: bool) -> Option<Retained<NSToolbarItem>> {
             let name = id.to_string();
@@ -176,6 +182,19 @@ define_class!(
                 zoom.setMagnification(value.clamp(zoom.minMagnification(), zoom.maxMagnification()));
             }
             match name.as_str() {
+                "timetable" => {
+                    if let Some(open) = &ivars.timetable {
+                        if open().is_err() {
+                            let alert = NSAlert::new(self.mtm());
+                            alert.setMessageText(&NSString::from_str(if ivars.fr {
+                                "Impossible d’ouvrir l’emploi du temps"
+                            } else {
+                                "Could not open the timetable"
+                            }));
+                            alert.runModal();
+                        }
+                    }
+                },
                 "open" | "reveal" => {
                     let result = (ivars.path)().and_then(|path| {
                         let path = path.to_str().ok_or("This download is unavailable.")?;
@@ -231,6 +250,7 @@ pub fn mount(
     path: &Path,
     fr: bool,
     resolve: ResolvePath,
+    timetable: Option<OpenTimetable>,
 ) -> Result<(), String> {
     let mtm = MainThreadMarker::new().ok_or("Could not preview this document.")?;
     let ptr = window
@@ -292,6 +312,7 @@ pub fn mount(
         window: unsafe { Retained::retain(ptr.cast::<NSWindow>()) }
             .ok_or("Could not preview this document.")?,
         path: resolve,
+        timetable,
         position,
         fr,
     });
@@ -372,6 +393,15 @@ pub fn verify_controls(label: &str) -> bool {
             eprintln!("Reader toolbar: PDF paging, zoom, fit and readout passed.");
         } else {
             return false;
+        }
+        let toolbar = reader.ivars().window.toolbar().unwrap();
+        let has_timetable = toolbar
+            .items()
+            .iter()
+            .any(|item| item.itemIdentifier().to_string() == "timetable");
+        assert_eq!(has_timetable, reader.ivars().timetable.is_some());
+        if has_timetable {
+            invoke("timetable");
         }
         true
     })

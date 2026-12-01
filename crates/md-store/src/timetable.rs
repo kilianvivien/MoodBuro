@@ -228,6 +228,22 @@ fn owned(tx: &rusqlite::Transaction<'_>, site: &str, user: i64) -> rusqlite::Res
 }
 
 impl Store {
+    /// Does a saved week of this account overlap the inclusive ISO date range?
+    pub fn timetable_has_week_between(
+        &self,
+        site: &str,
+        user: i64,
+        from: &str,
+        to: &str,
+    ) -> rusqlite::Result<bool> {
+        self.0.query_row(
+            "SELECT EXISTS(SELECT 1 FROM timetable_weeks w JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
+             WHERE w.site_id=?1 AND w.user_id=?2 AND w.week_start<=?4 AND w.week_end>=?3)",
+            params![site, user, from, to],
+            |row| row.get(0),
+        )
+    }
+
     pub fn timetable_weeks(&self, site: &str, user: i64) -> rusqlite::Result<Vec<WeekSummary>> {
         let mut stmt = self.0.prepare(
             "SELECT w.week_key,w.week_start,w.week_end,w.promotion,w.cohort,w.filename,w.revision,w.updated_at,

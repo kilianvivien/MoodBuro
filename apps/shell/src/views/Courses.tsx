@@ -228,12 +228,7 @@ export function Courses({
           onOpen={() => onOpenCourse(site.id, selectedCourse.id)}
           onTimetable={
             onTimetable && timetableSites.includes(site.id)
-              ? (copy) =>
-                  onTimetable(site.id, {
-                    kind: "offlineCopy",
-                    courseId: copy.courseId,
-                    copyId: copy.id,
-                  })
+              ? (source) => onTimetable(site.id, source)
               : undefined
           }
         />

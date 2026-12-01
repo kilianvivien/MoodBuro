@@ -13,6 +13,12 @@ The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 a
 
 MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
 
+## What’s new in 0.4.0
+
+- **Timetable sessions in Agenda › Upcoming** appear alongside Moodle deadlines and events. Select a session to open its saved week.
+- **Next session in the window toolbar and menu bar icon** shows the current or next class. The toolbar menu lists up to four sessions over the next seven days.
+- **Open as Timetable** is available on eligible course files before they’re saved and in the native PDF reader on supported sites.
+
 ## Fixes in 0.3.5
 
 - Workshops with paired subgroups, such as `Groupe 1A & 1B`, offer one choice per pair and show the room and instructor printed for that pair.

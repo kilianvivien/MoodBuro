@@ -1,9 +1,37 @@
 use crate::notifications::Status;
+use crate::timetable::upcoming::now_seconds;
+use std::{sync::Mutex, time::Duration};
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager,
 };
+
+#[derive(Default)]
+pub struct TimetableSchedule {
+    next: Mutex<Option<i64>>,
+    changed: tokio::sync::Notify,
+}
+
+async fn refresh_at_timetable_boundaries(app: AppHandle) {
+    let schedule = app.state::<TimetableSchedule>();
+    loop {
+        let next = *schedule.next.lock().expect("tray timetable schedule");
+        if let Some(next) = next {
+            let delay = Duration::from_secs(next.saturating_sub(now_seconds()).max(0) as u64);
+            tokio::select! {
+                () = schedule.changed.notified() => {}
+                () = tokio::time::sleep(delay) => {
+                    if refresh(&app, &crate::notifications::statuses(&app)).is_err() {
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                    }
+                }
+            }
+        } else {
+            schedule.changed.notified().await;
+        }
+    }
+}
 
 pub fn show(app: &AppHandle) {
     if let Some(window) = app.get_window("main") {
@@ -94,7 +122,9 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
-    refresh(app, &[])
+    refresh(app, &[])?;
+    tauri::async_runtime::spawn(refresh_at_timetable_boundaries(app.clone()));
+    Ok(())
 }
 fn compact(value: &str, max: usize) -> String {
     let value: String = value.chars().filter(|c| !c.is_control()).collect();
@@ -139,6 +169,10 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
     let mut menu = MenuBuilder::new(app);
     let sites_empty = sites.is_empty();
     let notifications = crate::library::inbox(app).unwrap_or_default();
+    let now = now_seconds();
+    let multiple_sites = sites.len() > 1;
+    let mut next = None;
+    let mut timetable_items = Vec::new();
     for site in sites {
         let status = statuses.iter().find(|s| s.site_id == site.id);
         let count = status.map_or(0, |s| s.unread);
@@ -157,6 +191,18 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
             .ok()
             .flatten();
         let name = compact(short.as_deref().unwrap_or(&site.name), 32);
+        if let Some(timetable) = crate::timetable::upcoming::tray_next(app, &site, fr, now) {
+            let boundary = timetable.next_refresh;
+            next = Some(next.map_or(boundary, |earliest: i64| earliest.min(boundary)));
+            if let Some((id, label)) = timetable.item {
+                let label = if multiple_sites {
+                    format!("{name} · {label}")
+                } else {
+                    label
+                };
+                timetable_items.push(MenuItemBuilder::with_id(id, label).build(app)?);
+            }
+        }
         let unread = latest_unread(&notifications, &site.id);
         // Nothing to report: the row opens the organisation directly.
         if count == 0 && unread.is_empty() && status_text.is_none() {
@@ -196,6 +242,9 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
                 .item(&MenuItemBuilder::new(status).enabled(false).build(app)?);
         }
         menu = menu.item(&site_menu.build()?);
+    }
+    for item in &timetable_items {
+        menu = menu.item(item);
     }
     if !sites_empty {
         menu = menu.separator();
@@ -268,6 +317,13 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
     } else {
         Some(count.to_string())
     })?;
+    let schedule = app.state::<TimetableSchedule>();
+    if let Ok(mut current) = schedule.next.lock() {
+        if *current != next {
+            *current = next;
+            schedule.changed.notify_one();
+        }
+    }
     Ok(())
 }
 

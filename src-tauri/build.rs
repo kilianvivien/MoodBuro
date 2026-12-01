@@ -7,6 +7,8 @@ fn main() {
             "timetable_review",
             "timetable_commit",
             "timetable_discard",
+            "timetable_upcoming",
+            "timetable_next_menu",
             "timetable_weeks",
             "timetable_week",
             "timetable_edit",

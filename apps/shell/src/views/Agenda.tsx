@@ -20,6 +20,11 @@ import { useI18n } from "../i18n/context";
 import { ErrorText } from "../i18n/ErrorText";
 import { dayLabel, groupByDay, timeLabel, timeZone } from "../lib/time";
 import { useListing } from "../lib/useListing";
+import {
+  agendaEntries,
+  useUpcomingSessions,
+  type SiteSession,
+} from "../lib/timetable-upcoming";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   EmptyState,
@@ -43,13 +48,20 @@ function savedAgendaView(): "list" | "week" {
 
 export function AgendaList({
   events,
+  sessions = [],
+  range = { start: null, end: null },
+  hasTimetable = false,
   sites,
   now = new Date(),
   picks = [],
   onRemind,
   onOpen,
+  onShowSession,
 }: {
   events: readonly AgendaEvent[];
+  sessions?: readonly SiteSession[];
+  range?: { start: number | null; end: number | null };
+  hasTimetable?: boolean;
   sites: readonly Site[];
   now?: Date;
   /** One-off reminders already set on single deadlines. */
@@ -60,21 +72,38 @@ export function AgendaList({
     on: boolean,
   ) => void;
   onOpen: (event: AgendaEvent) => void;
+  onShowSession?: (session: SiteSession) => void;
 }) {
   const { t, locale } = useI18n();
-  if (events.length === 0)
+  const entries = agendaEntries(events, sessions, now, range, locale);
+  if (entries.length === 0)
     return (
       <EmptyState
         icon={<CalendarDays size={22} strokeWidth={1.75} />}
         title={t.agenda.empty}
-        hint={t.agenda.emptyHint}
+        hint={hasTimetable ? t.agenda.emptyHintTimetable : t.agenda.emptyHint}
       />
     );
-  return groupByDay(events, (event) => event.timeStart, now).map((group) => (
+  return groupByDay(entries, (entry) => entry.at, now).map((group) => (
     <section key={group.offset} className="day-section">
       <h3 className="day-title">{dayLabel(locale, group.date, now)}</h3>
       <ul className="group" role="list">
-        {group.items.map((event) => {
+        {group.items.map((entry) => {
+          if (entry.kind === "session")
+            return (
+              <SessionRow
+                key={`session:${entry.session.siteId}:${entry.session.uid}`}
+                session={entry.session}
+                siteName={
+                  sites.length > 1
+                    ? sites.find((site) => site.id === entry.session.siteId)
+                        ?.name
+                    : undefined
+                }
+                onShow={onShowSession}
+              />
+            );
+          const event = entry.event;
           const start = new Date(event.timeStart * 1000);
           const end = new Date((event.timeStart + event.duration) * 1000);
           const where = [
@@ -151,6 +180,80 @@ export function AgendaList({
   ));
 }
 
+function SessionRow({
+  session,
+  siteName,
+  onShow,
+}: {
+  session: SiteSession;
+  siteName?: string;
+  onShow?: (session: SiteSession) => void;
+}) {
+  const { t, locale, date } = useI18n();
+  const start =
+    session.startAt === null || session.allDay
+      ? null
+      : new Date(session.startAt * 1000);
+  const end =
+    start && session.endAt !== null ? new Date(session.endAt * 1000) : null;
+  const through =
+    session.lastDate !== session.date &&
+    t.agenda.untilDay(
+      date(new Date(`${session.lastDate}T00:00:00Z`), {
+        day: "numeric",
+        month: "short",
+        timeZone: "UTC",
+      }),
+    );
+  const details =
+    [
+      through,
+      session.location ?? session.locationNote,
+      session.module,
+      session.remote && t.timetable.session.remote,
+      siteName,
+      session.tentative && t.timetable.tentative,
+    ]
+      .filter(Boolean)
+      .join(" · ") || t.timetable.tab;
+  return (
+    <li
+      className="list-row agenda-session"
+      data-tentative={session.tentative || undefined}
+    >
+      <time
+        className="event-time"
+        dateTime={start?.toISOString() ?? session.date}
+      >
+        {start
+          ? timeLabel(locale, start)
+          : session.allDay
+            ? t.timetable.allDayShort
+            : t.agenda.timeUnknown}
+        {end && <span>{t.agenda.until(timeLabel(locale, end))}</span>}
+      </time>
+      <span className="row-text">
+        <span className="row-title" title={session.title}>
+          {session.title}
+        </span>
+        <span className="row-subtitle" title={details}>
+          <CalendarDays size={12} strokeWidth={2} aria-hidden="true" />
+          <span>{details}</span>
+        </span>
+      </span>
+      {onShow && (
+        <button
+          className="button small"
+          aria-label={t.agenda.showSession(session.title)}
+          onClick={() => onShow(session)}
+        >
+          {t.agenda.show}
+        </button>
+      )}
+    </li>
+  );
+}
+
 export function agendaRange(
   from: string,
   through: string,
@@ -188,6 +291,7 @@ export function Agenda({
   timetableRequest = null,
   onTimetableRequestHandled,
   onFindTimetable,
+  onShowSession,
   onOpenDay,
   onOpenPage,
   onSettings,
@@ -199,6 +303,7 @@ export function Agenda({
   timetableRequest?: TimetableRequest | null;
   onTimetableRequestHandled?: (request: TimetableRequest) => void;
   onFindTimetable?: (siteId: string) => void;
+  onShowSession?: (session: SiteSession) => void;
   onOpenDay: (siteId: string, time: number) => void;
   /** Shows an organisation's calendar export page in Moodle. */
   onOpenPage?: (siteId: string) => void;
@@ -288,6 +393,27 @@ export function Agenda({
     }
   }
   const shownSites = sites.filter((site) => !siteId || site.id === siteId);
+  const shownTimetables = timetableSites.filter((site) =>
+    shownSites.some((shown) => shown.id === site.id),
+  );
+  const upcoming = useUpcomingSessions(
+    showWeek || !range.valid ? [] : shownTimetables,
+    31,
+    range.valid ? { from, through, ...range } : undefined,
+  );
+  const sessionCount = agendaEntries(
+    [],
+    upcoming.sessions,
+    upcoming.now,
+    range,
+    "en",
+  ).length;
+  const failedSessions = upcoming.reads.some(({ result }) => result === null);
+  const noSessions =
+    upcoming.reads.length > 0 && !failedSessions && sessionCount === 0;
+  const hasSavedWeek = upcoming.reads.some(
+    ({ result }) => result?.hasSavedWeek,
+  );
   const events = listing.items.filter(
     (event) =>
       range.valid &&
@@ -324,7 +450,14 @@ export function Agenda({
     <div className="page">
       <PageHeader
         title={t.agenda.title}
-        detail={events.length > 0 ? t.agenda.count(events.length) : undefined}
+        detail={
+          [
+            events.length > 0 && t.agenda.count(events.length),
+            sessionCount > 0 && t.timetable.sessions(sessionCount),
+          ]
+            .filter(Boolean)
+            .join(" · ") || undefined
+        }
       >
         {switcher}
         <button
@@ -432,17 +565,41 @@ export function Agenda({
           <ErrorText error={listing.loadError} context="navigation" />
         </p>
       )}
-      {!listing.loaded ||
-      (events.length === 0 && listing.refreshing.length > 0) ? (
+      {failedSessions && (
+        <Notice tone="error">{t.agenda.sessionsFailed}</Notice>
+      )}
+      {sessionCount === 0 &&
+      (!listing.loaded ||
+        (events.length === 0 && listing.refreshing.length > 0)) ? (
         <Skeleton rows={5} />
       ) : (
         <AgendaList
           events={events}
+          sessions={upcoming.sessions}
+          range={range}
+          hasTimetable={shownTimetables.length > 0}
+          now={shownTimetables.length > 0 ? upcoming.now : undefined}
           sites={sites}
           picks={picks}
           onRemind={(event, offset, on) => void remind(event, offset, on)}
           onOpen={(event) => onOpenDay(event.siteId, event.timeStart)}
+          onShowSession={onShowSession}
         />
+      )}
+      {noSessions && (
+        <div className="list-actions">
+          <span className="section-footnote">
+            {hasSavedWeek ? t.agenda.noSessions : t.agenda.noSavedWeek}
+          </span>
+          {!hasSavedWeek && shownTimetables.length === 1 && onFindTimetable && (
+            <button
+              className="button small"
+              onClick={() => onFindTimetable(shownTimetables[0].id)}
+            >
+              {t.timetable.findInMoodle}
+            </button>
+          )}
+        </div>
       )}
       <CalendarSubscription
         sites={shownSites}
@@ -454,6 +611,7 @@ export function Agenda({
         <details className="help-disclosure">
           <summary>{t.agenda.help}</summary>
           <p>{t.agenda.exportHint}</p>
+          {shownTimetables.length > 0 && <p>{t.agenda.timetableExportHint}</p>}
           <p>{t.agenda.footnote}</p>
         </details>
       </footer>

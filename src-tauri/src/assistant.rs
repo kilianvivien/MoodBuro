@@ -9,7 +9,11 @@
 //! - model output is untrusted: each tool call is parsed into a typed allowlist, checked
 //!   against this account's cache, and every action that changes something (marking a
 //!   notification read, saving a file, adding a reminder) waits for the user's confirmation.
-use crate::{library, offline, reminders, windows, AppState};
+use crate::{
+    library, offline, reminders,
+    timetable::upcoming::{clip, SavedSession, SessionCard},
+    windows, AppState,
+};
 use md_assistant::{
     tools::{self, Before, Call, Target},
     Client, Message, Provider, ToolCall,
@@ -62,19 +66,6 @@ pub struct Source {
     /// the answer, from the saved week rather than the model's wording.
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<SessionCard>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SessionCard {
-    /// Europe/Paris wall dates and `HH:MM` times, as the timetable shows them.
-    date: String,
-    last_date: String,
-    start: Option<String>,
-    end: Option<String>,
-    location: Option<String>,
-    all_day: bool,
-    tentative: bool,
-    remote: bool,
 }
 /// What the assistant did or could not do; the shell words it from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -989,44 +980,12 @@ fn timetable_range(
     Ok((iso(from), iso(to)))
 }
 
-/// The display payload saved with each session (`md_inspcal::week::Session`).
-#[derive(Deserialize, Default)]
-#[serde(rename_all = "camelCase", default)]
-struct SavedSession {
-    title: String,
-    module: Option<String>,
-    location: Option<String>,
-    location_note: Option<String>,
-    speakers: Vec<String>,
-    cohort_label: Option<String>,
-    preparation: Option<String>,
-    remote: bool,
-    start: Option<String>,
-    end: Option<String>,
-}
-
-/// Bounded, single-line text from a saved week: it came from a PDF.
-fn clip(text: &str, limit: usize) -> String {
-    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    flat.chars().take(limit).collect()
-}
-
 /// What the model reads about one saved session, and the source its marker cites.
 fn timetable_session(id: i64, row: &md_store::StoredSession) -> (Value, Source) {
-    let saved: SavedSession = serde_json::from_str(&row.payload).unwrap_or_default();
-    let optional = |text: &Option<String>, limit| {
-        text.as_deref()
-            .map(|t| clip(t, limit))
-            .filter(|t| !t.is_empty())
-    };
-    let title = Some(clip(&saved.title, 200))
-        .filter(|t| !t.is_empty())
-        .unwrap_or_else(|| "—".into());
-    let (start, end) = if row.all_day {
-        (None, None)
-    } else {
-        (optional(&saved.start, 5), optional(&saved.end, 5))
-    };
+    let saved = SavedSession::read(row);
+    let optional = SavedSession::text;
+    let title = saved.title();
+    let card = saved.card(row);
     let location = optional(&saved.location, 120);
     let weekday = |date: &str| {
         chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d")
@@ -1051,8 +1010,8 @@ fn timetable_session(id: i64, row: &md_store::StoredSession) -> (Value, Source) 
         "date": row.date,
         "weekday": weekday(&row.date),
         "last_date": (row.last_date != row.date).then(|| row.last_date.clone()),
-        "start": start,
-        "end": end,
+        "start": card.start,
+        "end": card.end,
         "start_utc": utc(row.start_at),
         "end_utc": utc(row.end_at),
         "all_day": row.all_day,
@@ -1068,16 +1027,7 @@ fn timetable_session(id: i64, row: &md_store::StoredSession) -> (Value, Source) 
         label: title,
         course: None,
         key: Some(row.uid.clone()),
-        session: Some(SessionCard {
-            date: row.date.clone(),
-            last_date: row.last_date.clone(),
-            start,
-            end,
-            location: location.or_else(|| optional(&saved.location_note, 120)),
-            all_day: row.all_day,
-            tentative: row.tentative,
-            remote: saved.remote,
-        }),
+        session: Some(card),
     };
     (value, source)
 }

@@ -17,6 +17,7 @@ import { Toolbar } from "../components/Toolbar";
 import { QuickOpenPanel, quickOpenResults } from "../components/QuickOpen";
 import { Segmented } from "../components/ui";
 import { Agenda, AgendaList, agendaRange } from "./Agenda";
+import { nextSessions, type SiteSession } from "../lib/timetable-upcoming";
 import { CourseList } from "./Courses";
 import { InboxList } from "./Inbox";
 
@@ -206,6 +207,124 @@ describe("Agenda", () => {
       locale,
       <AgendaList events={items} sites={sites} now={now} onOpen={vi.fn()} />,
     );
+
+  const timedSession: SiteSession = {
+    siteId: "b",
+    userId: 3,
+    weekKey: "w",
+    uid: "timed",
+    title: "Budget workshop",
+    module: null,
+    location: "Room 12",
+    locationNote: null,
+    date: "2026-11-09",
+    lastDate: "2026-11-09",
+    start: "14:00",
+    end: "15:00",
+    startAt: at(2),
+    endAt: at(3),
+    allDay: false,
+    tentative: true,
+    remote: false,
+  };
+  const allDay: SiteSession = {
+    ...timedSession,
+    uid: "all-day",
+    title: "Reading days",
+    date: "2026-11-08",
+    lastDate: "2026-11-10",
+    start: null,
+    end: null,
+    startAt: null,
+    endAt: null,
+    allDay: true,
+    tentative: false,
+  };
+
+  it("merges all-day, ongoing and upcoming sessions with Moodle events", () => {
+    const ongoing = {
+      ...timedSession,
+      uid: "current",
+      title: "Ongoing session",
+      startAt: at(-1),
+      endAt: at(1),
+    };
+    const elapsed = {
+      ...ongoing,
+      uid: "past",
+      title: "Past session",
+      endAt: at(0),
+    };
+    const html = inLocale(
+      "en",
+      <AgendaList
+        events={events}
+        sessions={[timedSession, allDay, ongoing, elapsed]}
+        sites={sites}
+        now={now}
+        onOpen={vi.fn()}
+        onRemind={vi.fn()}
+        onShowSession={vi.fn()}
+      />,
+    );
+    expect(html.indexOf("Reading days")).toBeLessThan(
+      html.indexOf("Ongoing session"),
+    );
+    expect(html.indexOf("Budget workshop")).toBeLessThan(
+      html.indexOf("Policy brief due"),
+    );
+    expect(html).not.toContain("Past session");
+    expect(html).toContain("Show Budget workshop in the timetable");
+    expect(html).toContain("Room 12 · Campus Exemple · Tentative");
+    expect(html.match(/remind-toggle/g)).toHaveLength(1);
+    expect(
+      html.match(/class="agenda-session|class="list-row agenda-session/g),
+    ).toHaveLength(3);
+  });
+
+  it("includes an overlapping all-day session when filtering dates", () => {
+    const html = inLocale(
+      "fr",
+      <AgendaList
+        events={[]}
+        sessions={[timedSession, allDay]}
+        sites={sites}
+        now={now}
+        range={agendaRange("2026-11-10", "2026-11-10")}
+        onOpen={vi.fn()}
+        onShowSession={vi.fn()}
+      />,
+    );
+    expect(html).toContain("Demain");
+    expect(html).toContain("Journée");
+    expect(html).toContain("Afficher Reading days dans l’emploi du temps");
+    expect(html).not.toContain("Budget workshop");
+  });
+
+  it("prioritises current timed sessions in the toolbar and caps the menu at four", () => {
+    const start = Date.parse("2026-11-09T12:00:00Z") / 1000;
+    const clock = new Date(start * 1000);
+    const current = {
+      ...timedSession,
+      uid: "current",
+      startAt: start - 60,
+      endAt: start + 60,
+    };
+    const upcoming = [1, 2, 3, 4].map((hours) => ({
+      ...timedSession,
+      uid: String(hours),
+      startAt: start + hours * 3600,
+      endAt: start + (hours + 1) * 3600,
+    }));
+    expect(
+      nextSessions([allDay, ...upcoming, current], clock).map((s) => s.uid),
+    ).toEqual(["current", "1", "2", "3"]);
+    expect(
+      nextSessions([allDay, current], new Date((start + 60) * 1000)).map(
+        (s) => s.uid,
+      ),
+    ).toEqual(["all-day"]);
+  });
 
   it("groups events by day with their course, organisation and kind", () => {
     const html = list("en");

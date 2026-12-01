@@ -1,6 +1,6 @@
 {
-  "name": "moodburo", "version": "0.3.5", "private": true,
-  "packageManager": "pnpm@9.15.9", "engines": {"node": ">=22"},
+  "name": "moodburo", "version": "0.4.0", "private": true,
+  "packageManager": "pnpm@9.15.9", "engines": {"node": ">=22.12.0"},
   "scripts": {
     "dev": "pnpm --filter @moodburo/shell dev",
     "build": "pnpm --filter @moodburo/shell build",
@@ -9,5 +9,8 @@
     "format:check": "prettier --check apps/shell/src apps/shell/*.ts",
     "tauri": "tauri"
   },
-  "devDependencies": {"@tauri-apps/cli": "~2.12.6", "prettier": "^3.10.1"}
+  "devDependencies": {"@tauri-apps/cli": "~2.12.6", "prettier": "^3.10.1"},
+  "pnpm": {
+    "overrides": {"eslint>cross-spawn": "^7.1.0"}
+  }
 }

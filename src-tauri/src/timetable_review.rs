@@ -646,6 +646,7 @@ pub fn commit(
     })?;
     #[cfg(target_os = "macos")]
     crate::timetable_calendar::changed(app, &site_id, user_id);
+    timetable::upcoming::changed(app);
     week_view(app, &site_id, user_id, &key)
 }
 
@@ -756,6 +757,7 @@ pub fn remove(
             drop(store);
             #[cfg(target_os = "macos")]
             crate::timetable_calendar::changed(app, site, user);
+            timetable::upcoming::changed(app);
             Ok(())
         }
         Err(md_store::CommitError::Conflict) => Err("WEEK_CHANGED".into()),

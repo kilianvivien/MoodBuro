@@ -1,4 +1,5 @@
 import { ExternalLink, X } from "lucide-react";
+import type { Ref } from "react";
 import { useI18n } from "../../i18n/context";
 import type {
   QuestionSession,
@@ -90,6 +91,7 @@ export function sharedGroupChoice(
 }
 
 export function SessionDetails({
+  headingRef,
   session,
   question,
   questions,
@@ -100,6 +102,7 @@ export function SessionDetails({
   onOpenLink,
   onClose,
 }: {
+  headingRef?: Ref<HTMLHeadingElement>;
   /** The session as it appears in the week, or null when it is excluded. */
   session: Session | null;
   /** Shown for an excluded session, from the review questions. */
@@ -149,7 +152,13 @@ export function SessionDetails({
   return (
     <aside className="session-details" aria-labelledby="session-title">
       <header className="session-details-header">
-        <h3 id="session-title">{title}</h3>
+        <h3
+          id="session-title"
+          ref={headingRef}
+          tabIndex={headingRef ? -1 : undefined}
+        >
+          {title}
+        </h3>
         <button
           className="button icon small"
           title={s.close}

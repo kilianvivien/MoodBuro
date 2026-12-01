@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-timetable-upcoming"
+description = "Enables the timetable_upcoming command without any pre-configured scope."
+commands.allow = ["timetable_upcoming"]
+
+[[permission]]
+identifier = "deny-timetable-upcoming"
+description = "Denies the timetable_upcoming command without any pre-configured scope."
+commands.deny = ["timetable_upcoming"]
