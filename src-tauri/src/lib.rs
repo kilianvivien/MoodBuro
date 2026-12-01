@@ -288,6 +288,7 @@ pub fn run() {
             commands::timetable_commit,
             commands::timetable_discard,
             commands::timetable_upcoming,
+            commands::timetable_reminder_set,
             commands::timetable_next_menu,
             commands::timetable_weeks,
             commands::timetable_week,

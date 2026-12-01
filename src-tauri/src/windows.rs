@@ -166,6 +166,17 @@ pub fn switch_at(app: &AppHandle, id: &str, target: Option<url::Url>) -> Result<
                 if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
                     && payload.url().origin() == load_base.origin()
                 {
+                    if load_base.join("calendar/view.php").is_ok_and(|calendar| calendar.path() == payload.url().path()) {
+                        if let Some(id) = payload.url().query_pairs()
+                            .find(|(name, _)| name == "moodburoevent")
+                            .and_then(|(_, value)| value.parse::<i64>().ok())
+                            .filter(|id| *id > 0) {
+                            // Moodle's day view marks cards with data-event-id.
+                            let _ = view.eval(format!(
+                                "(() => {{ const card = document.querySelector('[data-type=event][data-event-id=\"{id}\"]'); if (card) {{ card.tabIndex = -1; card.focus(); card.scrollIntoView({{block: 'center'}}); }} }})()"
+                            ));
+                        }
+                    }
                     crate::session_restore::loaded(
                         view.app_handle(),
                         &load_site,

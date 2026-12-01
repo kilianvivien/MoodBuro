@@ -93,6 +93,7 @@ pub struct UpcomingSession {
 #[serde(rename_all = "camelCase")]
 pub struct UpcomingSessions {
     pub has_saved_week: bool,
+    pub coverage: Vec<(String, String)>,
     pub sessions: Vec<UpcomingSession>,
 }
 
@@ -121,8 +122,8 @@ fn read_upcoming(
 ) -> Result<UpcomingSessions, String> {
     account(store, site, user)?;
     let until = upcoming_range(from, days)?;
-    let has_saved_week = store
-        .timetable_has_week_between(site, user, from, &until)
+    let coverage = store
+        .timetable_coverage(site, user, from, &until)
         .map_err(|_| code::STORAGE)?;
     let sessions = store
         .timetable_sessions_between(site, user, from, &until)
@@ -143,7 +144,8 @@ fn read_upcoming(
         })
         .collect();
     Ok(UpcomingSessions {
-        has_saved_week,
+        has_saved_week: !coverage.is_empty(),
+        coverage,
         sessions,
     })
 }
@@ -311,6 +313,90 @@ fn session_target(session: &UpcomingSession) -> SessionTarget {
         uid: Some(session.uid.clone()),
         week_key: Some(session.week_key.clone()),
     }
+}
+
+pub fn open_reminder(
+    app: &AppHandle,
+    site: &str,
+    user: i64,
+    week: &str,
+    uid: &str,
+    start: i64,
+) -> Result<(), String> {
+    let date = {
+        let state = app.state::<AppState>();
+        let store = state.store.lock().map_err(|_| code::STORAGE)?;
+        account(&store, site, user)?;
+        store
+            .timetable_week(site, user, week)
+            .map_err(|_| code::STORAGE)?
+            .and_then(|(_, sessions)| {
+                sessions.into_iter().find(|session| {
+                    session.uid == uid
+                        && !session.cancelled
+                        && !session.all_day
+                        && session.start_at == Some(start)
+                })
+            })
+            .map(|session| session.date)
+            .ok_or("TIMETABLE_REMINDER_SESSION_MISSING")?
+    };
+    navigate(
+        app,
+        Navigation {
+            site_id: site.to_owned(),
+            user_id: user,
+            target: NavigationTarget::Saved {
+                show: SessionTarget {
+                    date,
+                    uid: Some(uid.to_owned()),
+                    week_key: Some(week.to_owned()),
+                },
+            },
+        },
+    )
+}
+
+pub fn show_next(app: &AppHandle) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let site_id = state
+        .active
+        .lock()
+        .map_err(|_| code::STORAGE)?
+        .clone()
+        .ok_or("TIMETABLE_NO_ACTIVE_SITE")?;
+    let now = now_seconds();
+    let today = md_inspcal::week::paris_date(now);
+    let through = upcoming_range(&today, NEXT_DAYS + 1)?;
+    let (user_id, result) = {
+        let store = state.store.lock().map_err(|_| code::STORAGE)?;
+        let site = store
+            .sites()
+            .map_err(|_| code::STORAGE)?
+            .into_iter()
+            .find(|site| site.id == site_id)
+            .ok_or(code::ACCOUNT_CHANGED)?;
+        (
+            site.user_id,
+            read_upcoming(&store, &site_id, site.user_id, &today, NEXT_DAYS + 1)?,
+        )
+    };
+    let show = next_sessions(&result.sessions, now, &today, &through)
+        .first()
+        .map(|session| session_target(session))
+        .unwrap_or(SessionTarget {
+            date: today,
+            uid: None,
+            week_key: None,
+        });
+    navigate(
+        app,
+        Navigation {
+            site_id,
+            user_id,
+            target: NavigationTarget::Saved { show },
+        },
+    )
 }
 
 fn navigation_id(
@@ -585,6 +671,12 @@ mod tests {
             .unwrap();
         let result = read("supported", 7, "2026-03-29", 1).unwrap();
         assert!(result.has_saved_week);
+        assert_eq!(
+            result.coverage,
+            [("2026-03-29".into(), "2026-03-30".into())]
+        );
+        let outside = read("supported", 7, "2026-03-31", 1).unwrap();
+        assert!(outside.coverage.is_empty());
         let session = &result.sessions[0];
         assert_eq!(session.week_key, "week");
         assert_eq!(session.start_at, Some(start));

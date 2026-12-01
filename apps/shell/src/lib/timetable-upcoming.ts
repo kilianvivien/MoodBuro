@@ -96,7 +96,10 @@ export function useUpcomingSessions(
     void Promise.all(
       subjects().map(async (account): Promise<Read> => {
         if (days === 0)
-          return { account, result: { hasSavedWeek: false, sessions: [] } };
+          return {
+            account,
+            result: { hasSavedWeek: false, coverage: [], sessions: [] },
+          };
         try {
           return {
             account,
@@ -155,13 +158,12 @@ export function useUpcomingSessions(
   );
   const next = nextClockTick(now, sessions);
   useEffect(() => {
-    if (!hasAccounts) return;
     const timer = window.setTimeout(
       () => setNow(new Date()),
       Math.max(0, next - Date.now()),
     );
     return () => window.clearTimeout(timer);
-  }, [hasAccounts, next]);
+  }, [next]);
   return { reads, sessions, now };
 }
 

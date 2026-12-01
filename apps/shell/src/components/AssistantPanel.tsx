@@ -57,6 +57,7 @@ const tool = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
 const sourceIcons = {
   course: BookOpen,
   activity: FileText,
+  assignment: FileText,
   deadline: CalendarClock,
   notification: Bell,
   file: File,
@@ -178,11 +179,17 @@ function Message({
           <span className="assistant-meta">{t.assistant.sources}</span>
           <ul role="list">
             {sources.map((source) => {
+              const status =
+                source.assignmentStatus &&
+                t.assistant.assignmentStatus[source.assignmentStatus];
+              const label = status
+                ? `${source.label} · ${status}`
+                : source.label;
               const Icon = sourceIcons[source.kind];
               const action =
                 source.kind === "file"
                   ? t.assistant.openFile(source.label)
-                  : t.assistant.openSource(source.label);
+                  : t.assistant.openSource(label);
               return (
                 <li key={`${source.kind}:${source.id}`}>
                   <button
@@ -192,7 +199,7 @@ function Message({
                     onClick={() => onSource(source)}
                   >
                     <Icon size={12} strokeWidth={2} aria-hidden="true" />
-                    <span>{source.label}</span>
+                    <span>{label}</span>
                   </button>
                 </li>
               );

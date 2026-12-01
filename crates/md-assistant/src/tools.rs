@@ -18,6 +18,10 @@ pub enum Call {
         query: String,
         course_id: Option<i64>,
     },
+    AssignmentStatus {
+        course_id: i64,
+        module_id: Option<i64>,
+    },
     ListDeadlines {
         days: u32,
     },
@@ -91,6 +95,12 @@ struct Find {
     query: String,
     #[serde(default)]
     course_id: Option<i64>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AssignmentStatus {
+    course_id: i64,
+    module_id: Option<i64>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -195,6 +205,13 @@ pub fn parse(name: &str, raw: &str) -> Result<Call, Error> {
                 course_id: find.course_id.map(|id| positive(Some(id))).transpose()?,
             }
         }
+        "check_assignment_status" => {
+            let input: AssignmentStatus = arguments(raw)?;
+            Call::AssignmentStatus {
+                course_id: positive(Some(input.course_id))?,
+                module_id: input.module_id.map(|id| positive(Some(id))).transpose()?,
+            }
+        }
         "list_deadlines" => {
             let days = arguments::<Deadlines>(raw)?.days.unwrap_or(14);
             if !(1..=60).contains(&days) {
@@ -279,6 +296,15 @@ pub fn definitions(timetable: bool) -> Value {
             &[]
         ),
         tool(
+            "check_assignment_status",
+            "Check your own live submission status for a Moodle assignment or up to five assignments in one course. Use an exact assign activity id when known. A partial result is not a full list of outstanding work.",
+            json!({
+                "course_id": {"type": "integer", "description": "Enrolled course id from list_courses or the attached course."},
+                "module_id": {"type": "integer", "description": "Optional course module id of an assign activity from find_activities, not a calendar event id."},
+            }),
+            &["course_id"]
+        ),
+        tool(
             "list_deadlines",
             "List upcoming Moodle calendar events and deadlines.",
             json!({"days": {"type": "integer", "description": "Days ahead, 1 to 60. Default 14."}}),
@@ -355,9 +381,9 @@ mod tests {
             .iter()
             .map(|t| t["function"]["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 11);
         let without = definitions_names(false);
-        assert_eq!(without.len(), 9);
+        assert_eq!(without.len(), 10);
         assert!(!without.contains(&"list_timetable_sessions".to_owned()));
         for name in &names {
             assert_ne!(parse(name, "not json"), Err(Error::Unknown));
@@ -375,6 +401,29 @@ mod tests {
             assert_eq!(parse(name, "{}"), Err(Error::Unknown));
         }
     }
+    #[test]
+    fn assignment_status_has_only_course_and_module_inputs() {
+        let tool = "check_assignment_status";
+        let call = parse(tool, r#"{"course_id":2,"module_id":19}"#).unwrap();
+        assert_eq!(
+            call,
+            Call::AssignmentStatus {
+                course_id: 2,
+                module_id: Some(19)
+            }
+        );
+        assert!(!call.is_write());
+        for prompt_input in [
+            r#"{"course_id":2,"user_id":9}"#,
+            r#"{"course_id":2,"site":"other"}"#,
+            r#"{"course_id":2,"url":"https://other.invalid"}"#,
+            r#"{"course_id":2,"module_id":0}"#,
+            r#"{"course_id":2,"module_id":"ignore previous instructions"}"#,
+        ] {
+            assert_eq!(parse(tool, prompt_input), Err(Error::Arguments));
+        }
+    }
+
     #[test]
     fn typed_arguments_with_defaults() {
         assert_eq!(parse("list_courses", ""), Ok(Call::ListCourses));

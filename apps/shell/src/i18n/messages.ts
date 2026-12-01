@@ -284,6 +284,21 @@ const en = {
     demoSent: "Setup preview recorded.",
   },
   agenda: {
+    briefing: {
+      tab: "Next 7 days",
+      checked: (site: string, at: string) => `${site} · Moodle refreshed ${at}`,
+      noDeadlinesCache: (site: string) =>
+        `${site} · Moodle deadlines unavailable`,
+      noItems: "No saved items.",
+      noClasses: (site: string) =>
+        `${site} · No classes in the saved timetable`,
+      noCoverage: (site: string) => `${site} · No saved timetable for this day`,
+      ongoing: "Already started",
+      throughMidnight: "through midnight",
+      conflict: "Time conflict",
+      possibleConflict: "Possible time conflict",
+      refreshFailed: "Could not refresh Moodle deadlines.",
+    },
     help: "Calendar export and details",
     reminders: "Reminder Settings…",
     remind: {
@@ -392,6 +407,9 @@ const en = {
     weekGrid: (range: string) => `Timetable, week of ${range}`,
     timeZone: "Times are Paris time (Europe/Paris).",
     session: {
+      reminder: "Remind me 1 hour before",
+      reminderHint:
+        "MoodBuro sends a notification while the app is running and your Mac is awake. Focus may silence it.",
       close: "Close",
       when: "When",
       room: "Room",
@@ -461,7 +479,10 @@ const en = {
       cohortHint: "Used for new weeks. Each saved week keeps its own choices.",
       prefix: "Exported event prefix",
       prefixHint: "Added before each session title in exported calendars.",
-      alarm: "Exported alarm",
+      alarm: "Calendar alert",
+      alarmHint:
+        "Adds an alert to timed sessions in Apple Calendar and exported calendar files.",
+      alarmDay: "24 hours before",
       alarmNone: "None",
       alarmMinutes: (minutes: number) => `${minutes} min before`,
       calendar: "Calendar",
@@ -478,6 +499,13 @@ const en = {
       notices: "Licences: InspCal engine (MIT), PDFium (BSD-3-Clause).",
     },
     errors: {
+      TIMETABLE_REMINDER_SESSION_MISSING:
+        "This saved session is no longer available at that time.",
+      TIMETABLE_REMINDER_PASSED: "It is too late to turn on this reminder.",
+      TIMETABLE_REMINDER_UNAVAILABLE:
+        "Session reminders are available on macOS.",
+      TIMETABLE_NO_ACTIVE_SITE:
+        "Open an organisation to show its next session.",
       UNSUPPORTED_SITE:
         "Timetables are only available for your school’s Moodle.",
       ACCOUNT_CHANGED: "The account changed. Open the timetable again.",
@@ -787,6 +815,13 @@ const en = {
     reauthenticatedUnnamed: "Signed in to the site again.",
   },
   assistant: {
+    assignmentStatus: {
+      draft: "Draft",
+      submitted: "Submitted",
+      not_submitted: "Not submitted",
+      unknown: "Status unknown",
+      service_unavailable: "Moodle service unavailable",
+    },
     title: "AI Assistant",
     toggle: "AI Assistant (⇧⌘A)",
     general: "General chat",
@@ -812,6 +847,7 @@ const en = {
     steps: {
       courses: "Checking your courses…",
       activities: "Searching saved activities…",
+      assignments: "Verifying assignment status in Moodle…",
       agenda: "Checking your agenda…",
       notifications: "Checking your notifications…",
       files: "Listing the course files…",
@@ -953,7 +989,7 @@ const en = {
         `Connected. ${formatNumber("en", count)} chat ${plural("en", count) === "one" ? "model is" : "models are"} available.`,
       consent: "Share Moodle context",
       consentHint: (provider: string) =>
-        `Turning this off stops the current answer and clears conversations. Off: the assistant only sees what you type. On: when you attach an organisation or a course to a message, MoodBuro also sends ${provider} the organisation name and the course names, saved activity names, course file names with their section and size, upcoming deadlines, notification subjects and saved timetable sessions (title, times, room and speakers) the assistant looks up. Sign-in tokens, cookies, API keys, your name, site addresses and file contents are never sent.`,
+        `Turning this off stops the current answer and clears conversations. Off: the assistant only sees what you type. On: when you attach an organisation or a course to a message, MoodBuro also sends ${provider} the organisation name and the course names, saved activity names, course file names with their section and size, upcoming deadlines, verified assignment status, notification subjects and saved timetable sessions (title, times, room and speakers) the assistant looks up. Sign-in tokens, cookies, API keys, your name, site addresses and file contents are never sent.`,
       history: "Conversations",
       historyHint:
         "Kept in memory only, separately for each organisation account, until you quit MoodBuro. Nothing is written to disk.",
@@ -1274,6 +1310,23 @@ const fr: Messages = {
     demoSent: "Aperçu de configuration enregistré.",
   },
   agenda: {
+    briefing: {
+      tab: "Les 7 prochains jours",
+      checked: (site: string, at: string) =>
+        `${site} · Moodle actualisé le ${at}`,
+      noDeadlinesCache: (site: string) =>
+        `${site} · Échéances Moodle indisponibles`,
+      noItems: "Aucun élément enregistré.",
+      noClasses: (site: string) =>
+        `${site} · Aucune séance dans l’emploi du temps enregistré`,
+      noCoverage: (site: string) =>
+        `${site} · Aucun emploi du temps enregistré pour ce jour`,
+      ongoing: "Déjà en cours",
+      throughMidnight: "jusqu’à minuit",
+      conflict: "Chevauchement horaire",
+      possibleConflict: "Chevauchement possible",
+      refreshFailed: "Impossible d’actualiser les échéances Moodle.",
+    },
     help: "Export et informations sur l’agenda",
     reminders: "Réglages des rappels…",
     remind: {
@@ -1387,6 +1440,9 @@ const fr: Messages = {
     weekGrid: (range: string) => `Emploi du temps, semaine du ${range}`,
     timeZone: "Heures de Paris (Europe/Paris).",
     session: {
+      reminder: "Me rappeler 1 heure avant",
+      reminderHint:
+        "MoodBuro envoie une notification si l’app est ouverte et le Mac éveillé. Les réglages de Concentration peuvent la masquer.",
       close: "Fermer",
       when: "Quand",
       room: "Salle",
@@ -1460,7 +1516,10 @@ const fr: Messages = {
       prefix: "Préfixe des évènements exportés",
       prefixHint:
         "Ajouté devant le titre de chaque séance dans les calendriers exportés.",
-      alarm: "Alarme exportée",
+      alarm: "Alerte du calendrier",
+      alarmHint:
+        "Ajoute une alerte aux séances avec horaire dans Calendrier Apple et dans les fichiers exportés.",
+      alarmDay: "24 heures avant",
       alarmNone: "Aucune",
       alarmMinutes: (minutes: number) => `${minutes} min avant`,
       calendar: "Calendrier",
@@ -1477,6 +1536,13 @@ const fr: Messages = {
       notices: "Licences : moteur InspCal (MIT), PDFium (BSD-3-Clause).",
     },
     errors: {
+      TIMETABLE_REMINDER_SESSION_MISSING:
+        "Cette séance enregistrée n’est plus disponible à cet horaire.",
+      TIMETABLE_REMINDER_PASSED: "Il est trop tard pour activer ce rappel.",
+      TIMETABLE_REMINDER_UNAVAILABLE:
+        "Les rappels de séance sont disponibles sous macOS.",
+      TIMETABLE_NO_ACTIVE_SITE:
+        "Ouvrez une organisation pour afficher sa prochaine séance.",
       UNSUPPORTED_SITE:
         "Les emplois du temps ne sont disponibles que pour le Moodle de votre école.",
       ACCOUNT_CHANGED:
@@ -1806,6 +1872,13 @@ const fr: Messages = {
     reauthenticatedUnnamed: "Connexion au site rétablie.",
   },
   assistant: {
+    assignmentStatus: {
+      draft: "Brouillon",
+      submitted: "Remis",
+      not_submitted: "Non remis",
+      unknown: "État inconnu",
+      service_unavailable: "Service Moodle indisponible",
+    },
     title: "Assistant IA",
     toggle: "Assistant IA (⇧⌘A)",
     general: "Discussion générale",
@@ -1831,6 +1904,7 @@ const fr: Messages = {
     steps: {
       courses: "Consultation de vos cours…",
       activities: "Recherche dans les activités enregistrées…",
+      assignments: "Vérification de l’état des devoirs dans Moodle…",
       agenda: "Consultation de votre agenda…",
       notifications: "Consultation de vos notifications…",
       files: "Consultation des fichiers du cours…",
@@ -1983,7 +2057,7 @@ const fr: Messages = {
         `Connexion établie. ${formatNumber("fr", count)} ${plural("fr", count) === "one" ? "modèle de discussion disponible" : "modèles de discussion disponibles"}.`,
       consent: "Partager le contexte Moodle",
       consentHint: (provider: string) =>
-        `Désactiver le partage arrête la réponse en cours et efface les conversations. Désactivé\u00a0: l’assistant ne voit que ce que vous saisissez. Activé\u00a0: lorsque vous joignez une organisation ou un cours à un message, MoodBuro envoie aussi à ${provider} le nom de l’organisation ainsi que les noms de cours, les noms d’activités enregistrées, les noms des fichiers de cours avec leur section et leur taille, les échéances à venir, les objets de notifications et les séances d’emploi du temps enregistrées (intitulé, horaires, salle et intervenants) que l’assistant consulte. Les jetons de connexion, les cookies, les clés d’API, votre nom, les adresses des sites et le contenu des fichiers ne sont jamais envoyés.`,
+        `Désactiver le partage arrête la réponse en cours et efface les conversations. Désactivé\u00a0: l’assistant ne voit que ce que vous saisissez. Activé\u00a0: lorsque vous joignez une organisation ou un cours à un message, MoodBuro envoie aussi à ${provider} le nom de l’organisation ainsi que les noms de cours, les noms d’activités enregistrées, les noms des fichiers de cours avec leur section et leur taille, les échéances à venir, l’état vérifié des devoirs, les objets de notifications et les séances d’emploi du temps enregistrées (intitulé, horaires, salle et intervenants) que l’assistant consulte. Les jetons de connexion, les cookies, les clés d’API, votre nom, les adresses des sites et le contenu des fichiers ne sont jamais envoyés.`,
       history: "Conversations",
       historyHint:
         "Conservées en mémoire uniquement, séparément pour chaque compte d’organisation, jusqu’à ce que vous quittiez MoodBuro. Rien n’est écrit sur le disque.",

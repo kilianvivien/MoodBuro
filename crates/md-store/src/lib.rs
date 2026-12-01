@@ -196,7 +196,7 @@ pub use offline::OfflineCopy;
 pub use reminders::{DueReminder, PickError, ReminderPick, ReminderSettings};
 pub use timetable::{
     week_diff, CommitError, Committed, SessionWrite, StoredSession, TimetableWeek, WeekDiff,
-    WeekSummary,
+    WeekSummary, TIMETABLE_REMINDER_SECONDS,
 };
 pub struct Store(Connection);
 impl Store {

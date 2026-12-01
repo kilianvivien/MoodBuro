@@ -10,10 +10,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../i18n/context";
-import { message, type Site } from "../ipc";
+import { desktop, message, type Site } from "../ipc";
 import {
   timetable,
   type QuestionSession,
+  type Session,
   type TimetableChoices,
   type TimetableOptions,
   type TimetableSource,
@@ -120,6 +121,7 @@ export function Timetable({
   };
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [busy, setBusy] = useState(false);
+  const [reminderBusy, setReminderBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [calendarOn, setCalendarOn] = useState(false);
@@ -203,6 +205,40 @@ export function Timetable({
     site?.userId,
     draft === null,
   ]);
+
+  async function setReminder(session: Session, on: boolean) {
+    if (!site || !week || week.mode !== "saved" || reminderBusy) return;
+    setReminderBusy(true);
+    setError(null);
+    try {
+      await timetable.setReminder(
+        site.id,
+        site.userId,
+        week.weekKey,
+        session.uid,
+        on ? session.startAt : null,
+      );
+      setWeekState((current) =>
+        current?.mode === "saved" &&
+        current.siteId === site.id &&
+        current.weekKey === week.weekKey &&
+        current.savedRevision === week.savedRevision
+          ? {
+              ...current,
+              sessions: current.sessions.map((entry) =>
+                entry.uid === session.uid
+                  ? { ...entry, reminderOn: on }
+                  : entry,
+              ),
+            }
+          : current,
+      );
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setReminderBusy(false);
+    }
+  }
 
   async function prepare(
     source: TimetableSource,
@@ -863,6 +899,18 @@ export function Timetable({
               choices={week.choices}
               editable={Boolean(draft)}
               busy={busy}
+              reminderBusy={reminderBusy}
+              onReminder={
+                desktop &&
+                !draft &&
+                selectedSession &&
+                !selectedSession.allDay &&
+                selectedSession.startAt !== null &&
+                (selectedSession.reminderOn ||
+                  selectedSession.startAt - 3600 > Date.now() / 1000)
+                  ? (on) => void setReminder(selectedSession, on)
+                  : undefined
+              }
               onChoices={(choices) => void review(choices, week.options)}
               onOpenLink={(index) =>
                 void timetable

@@ -11,7 +11,7 @@ import {
 import { Notice, PopupButton } from "../components/ui";
 import { useTimetableError } from "./Timetable";
 
-const ALARMS = [null, 10, 15, 30, 60, 120] as const;
+const ALARMS = [null, 10, 15, 30, 60, 120, 1440] as const;
 
 /** Settings › InspCal: defaults for new timetable weeks and their exports. */
 export function TimetableSettings({
@@ -30,7 +30,11 @@ export function TimetableSettings({
         {s.title}
       </h2>
       {sites.map((site) => (
-        <SiteDefaults key={site.id} site={site} showName={sites.length > 1} />
+        <SiteDefaults
+          key={`${site.id}:${site.userId}`}
+          site={site}
+          showName={sites.length > 1}
+        />
       ))}
       <details className="help-disclosure section-footnote">
         <summary>{t.common.details}</summary>
@@ -156,6 +160,7 @@ function SiteDefaults({ site, showName }: { site: Site; showName: boolean }) {
         <div className="group-row">
           <div className="row-text">
             <span className="row-title">{s.alarm}</span>
+            <span className="row-subtitle">{s.alarmHint}</span>
           </div>
           <PopupButton
             label={s.alarm}
@@ -167,7 +172,11 @@ function SiteDefaults({ site, showName }: { site: Site; showName: boolean }) {
           >
             {ALARMS.map((minutes) => (
               <option key={minutes ?? "none"} value={minutes ?? ""}>
-                {minutes === null ? s.alarmNone : s.alarmMinutes(minutes)}
+                {minutes === null
+                  ? s.alarmNone
+                  : minutes === 1440
+                    ? s.alarmDay
+                    : s.alarmMinutes(minutes)}
               </option>
             ))}
           </PopupButton>

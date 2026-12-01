@@ -755,8 +755,16 @@ export default function App() {
           )}
           {ready && view === "agenda" && (
             <Agenda
-              key={listRevision}
+              key={JSON.stringify([
+                listRevision,
+                sites.map(({ id, userId }) => [id, userId]),
+              ])}
               calendarRequest={calendarRequest}
+              onCalendarRequestHandled={(request) =>
+                setCalendarRequest((pending) =>
+                  pending === request ? 0 : pending,
+                )
+              }
               sites={sites}
               timetableSites={timetableSites}
               timetableRequest={timetableRequest}
@@ -777,6 +785,9 @@ export default function App() {
               }
               onSettings={() => void showSettings("notifications")}
               onOpenPage={(id) => void openPage(id, "calendar-export")}
+              onOpenEvent={(event) =>
+                void openPage(event.siteId, "calendar-event", event.id)
+              }
               onOpenDay={(id, time) => void openPage(id, "calendar-day", time)}
             />
           )}
