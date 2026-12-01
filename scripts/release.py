@@ -43,24 +43,25 @@ def forward_only(tag, previous):
         raise ValueError("Update feed may only advance to a newer version")
 
 
+def updater_platforms(tag, archive, signature):
+    platform = {"url": f"https://github.com/{REPO}/releases/download/{tag}/{archive}", "signature": signature}
+    return {"darwin-aarch64": platform, "darwin-x86_64": platform}
+
+
 def collect(tag, bundle, output, notes=None):
     version = validate(tag)
     output.mkdir(parents=True, exist_ok=True)
-    archives = list((bundle / "macos").glob("*.app.tar.gz"))
-    dmgs = list((bundle / "dmg").glob("*.dmg"))
-    if len(archives) != 1 or len(dmgs) != 1:
-        raise ValueError("Expected one universal app archive and one DMG")
-    archive = archives[0]
+    archive = bundle / "macos" / "MoodBuro.app.tar.gz"
+    dmg = bundle / "dmg" / f"MoodBuro_{version}_universal.dmg"
     sig = archive.with_name(archive.name + ".sig")
     signature = sig.read_text().strip()
     if not signature:
         raise ValueError("Missing update signature")
-    for source in [archive, sig, dmgs[0]]:
+    for source in [archive, sig, dmg]:
         shutil.copy2(source, output / source.name)
-    platform = {"url": f"https://github.com/{REPO}/releases/download/{tag}/{archive.name}", "signature": signature}
     manifest = {"version": version, "notes": notes.read_text() if notes else f"MoodBuro {version}\nhttps://github.com/{REPO}/releases/tag/{tag}",
                 "pub_date": datetime.now(timezone.utc).isoformat(),
-                "platforms": {"darwin-aarch64": platform, "darwin-x86_64": platform}}
+                "platforms": updater_platforms(tag, archive.name, signature)}
     (output / manifest_name(tag)).write_text(json.dumps(manifest, indent=2) + "\n")
     files = sorted(p for p in output.iterdir() if p.is_file() and p.name != "SHA256SUMS.txt")
     (output / "SHA256SUMS.txt").write_text("".join(f"{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.name}\n" for p in files))

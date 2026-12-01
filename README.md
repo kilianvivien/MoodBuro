@@ -4,7 +4,6 @@
 <h1 align="center">MoodBuro</h1>
 <p align="center"><strong>Votre Moodle, à sa place sur votre Mac.</strong><br/>Une application de bureau légère pour retrouver le Moodle de votre organisation.</p>
 <p align="center">
-  <a href="https://github.com/kilianvivien/MoodBuro/actions/workflows/package-macos.yml"><img src="https://github.com/kilianvivien/MoodBuro/actions/workflows/package-macos.yml/badge.svg?event=push" alt="Build de publication macOS" /></a>
   <img src="https://img.shields.io/github/v/release/kilianvivien/MoodBuro" alt="Dernière version stable de MoodBuro" />
   <img src="https://img.shields.io/badge/Tauri-2-24c8db" alt="Tauri 2" />
   <img src="https://img.shields.io/badge/interface-FR%20%2F%20EN-007aff" alt="Interface français et anglais" />
@@ -168,4 +167,6 @@ Le lecteur PDF utilise un rappel privé de WebKit pour l’enregistrement ; sa c
 
 ## Mises à jour
 
-Le workflow macOS publie des versions normales pour les tags `vMAJOR.MINOR.PATCH`, avec des archives universelles signées et un manifeste `latest.json` sur GitHub Releases. Les tags `-beta.N` conservent un flux distinct. La première version compatible (0.2.0) doit être installée manuellement. Réglages → Général permet la recherche automatique au lancement puis toutes les six heures, sa désactivation, la consultation des notes, le suivi du téléchargement, l’installation et le relancement explicites. La qualification des mises à jour installées sur Intel et Apple Silicon reste ouverte. Voir les [consignes de publication](README.en.md#update-releases-maintainers).
+Les versions macOS sont compilées et signées sur le Mac avec `scripts/release.sh`. Après avoir poussé le tag, ajoutez les fichiers à un brouillon GitHub avec `scripts/release.sh --upload`, puis publiez la version avec `scripts/release.sh --publish`. GitHub Releases héberge toujours le manifeste `latest.json` et les archives universelles signées. Les tags `-beta.N` conservent un flux distinct. Voir les [consignes de publication](README.en.md#update-releases-maintainers).
+
+Réglages → Général permet la recherche automatique au lancement puis toutes les six heures, sa désactivation, la consultation des notes, le suivi du téléchargement, l’installation et le relancement explicites.

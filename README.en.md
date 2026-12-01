@@ -148,8 +148,13 @@ The native PDF Save adapter uses a private WebKit callback and requires macOS co
 
 ## Update releases (maintainers)
 
-The macOS packaging workflow builds signed universal updater archives and publishes normal releases from `vMAJOR.MINOR.PATCH` tags. Matching `-beta.N` tags remain prereleases on a separate beta feed. Keep the workspace Cargo manifest, Tauri config and both package manifests at the same version and refresh lockfiles before tagging.
+Build and sign releases locally on a Mac. Install the project’s Node/pnpm and Rust toolchains, Xcode command-line tools, Python 3.11 or newer, GitHub CLI and Minisign. Install both Rust targets with `rustup target add aarch64-apple-darwin x86_64-apple-darwin` and install Minisign with `brew install minisign`.
 
-Actions uses the `TAURI_SIGNING_PRIVATE_KEY` secret and `MOODBURO_UPDATE_PUBLIC_KEY` variable. Normal builds fetch `latest.json` from the latest normal GitHub release and accept only newer normal versions. Beta builds stay on `beta-feed/beta.json`. Install the first updater-enabled version (0.2.0) manually. Settings → General supports launch/six-hour checks, opt-out, release notes, progress, explicit install and relaunch.
+Use MoodBuro’s **existing** updater key pair. The script reads `.env.updater.key` and `.env.updater.key.pub` by default. You can also set `TAURI_SIGNING_PRIVATE_KEY` to the private key’s path and `MOODBURO_UPDATE_PUBLIC_KEY` to the public key’s contents. Set `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` if the private key has a password. Keep the private key backed up and outside version control.
 
-Developer ID signing/notarization and installed Intel/Apple Silicon update qualification remain open. Keep the signing-key backup safe: changing the verification key requires an update signed by the old key first. Release assets are uploaded to a draft before publication; a failed publish step can be recovered after inspecting the draft and its artifacts.
+1. Align the Cargo workspace version, Tauri config and both package manifests, refresh lockfiles, and add release notes in `.github/release-notes/vVERSION.md`. Commit these changes before building a publishable release.
+2. Run `scripts/release.sh`. It builds the universal app, verifies the DMG and updater signature, and stages the assets in `target/releases/vVERSION/`. Later builds reuse Cargo’s local build cache.
+3. Push the matching Git tag, then run `scripts/release.sh --upload`. GitHub CLI needs access to create releases and read the repository’s `MOODBURO_UPDATE_PUBLIC_KEY` variable. The script checks the remote tag and key and uploads the assets to a draft. Rerun this command to resume an interrupted upload.
+4. Run `scripts/release.sh --publish` to verify the uploaded assets, publish the draft and advance its update feed. You can also publish a stable draft in GitHub and select **Set as the latest release**. For beta releases, use the script so it also updates `beta-feed/beta.json`.
+
+Stable builds read `latest.json` from the latest public stable GitHub release. Tags ending in `-beta.N` stay on the separate beta feed. GitHub Actions still runs the project’s CI checks. Developer ID signing, notarization and installed Intel/Apple Silicon update qualification remain open.
