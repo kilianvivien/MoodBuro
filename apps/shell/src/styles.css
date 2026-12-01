@@ -587,57 +587,213 @@ ol {
     justify-content: center;
   }
 }
-/* Browser preview only: the desktop app shows a native AppKit menu instead. */
+/* Upcoming sessions: a floating panel of cards under the toolbar trigger.
+   In the app Rust raises the shell above the Moodle view while it is open
+   (`timetable-popup`), as for Quick Open; the content stays clear. */
 .next-session-preview {
-  inset: var(--toolbar-height) 12px auto auto;
-  width: min(400px, calc(100vw - 24px));
+  /* Placed under the trigger by `panelPlacement`; this is the fallback. */
+  inset: auto;
+  top: var(--toolbar-height);
+  right: 12px;
+  width: min(340px, calc(100vw - 24px));
+  max-height: calc(100vh - var(--toolbar-height) - 12px);
   margin: 0;
   padding: 6px;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-xl);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: var(--radius-panel);
   background: var(--elevated);
   color: var(--label);
-  box-shadow: var(--shadow);
-}
-@supports (position-anchor: --next-session) {
-  .next-session-preview {
-    position-anchor: --next-session;
-    inset: auto;
-    /* Opens at the toolbar edge, where the native menu appears. */
-    top: var(--toolbar-height);
-    right: anchor(right);
-    position-try-fallbacks: flip-inline;
-  }
+  box-shadow: var(--panel-shadow);
+  /* The week grid's event tint, built from the same tokens. */
+  --week-event:
+    linear-gradient(var(--accent-tint), var(--accent-tint)), var(--elevated);
 }
 .next-session-preview:popover-open {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  column-gap: 12px;
-  row-gap: 1px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transform-origin: top right;
+  animation: panel-in var(--medium) var(--ease-out) both;
 }
-.next-session-heading,
-.next-session-empty {
-  grid-column: 1 / -1;
-  padding: 4px 8px 2px;
+.session-section {
+  display: grid;
+  gap: 4px;
+}
+.session-section + .session-section {
+  margin-top: 4px;
+}
+.session-heading,
+.session-empty {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 0;
   font-size: var(--text-caption);
   font-weight: 600;
   color: var(--label-2);
 }
-.next-session-heading:not(:first-child) {
-  margin-top: 6px;
+/* A session in progress: a small accent mark, as a live status. */
+.session-heading[data-current]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
 }
-.next-session-empty {
-  padding: 8px;
+:root[data-inactive] .session-heading[data-current]::before {
+  background: var(--label-3);
+}
+.session-empty {
+  padding: 10px 8px;
+  font-size: var(--text-small);
   font-weight: 400;
 }
-/* Time column shared by every row (subgrid), so times and titles line up. */
-.next-session-row {
-  grid-column: 1 / -1;
+.session-list {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
-  grid-template-columns: subgrid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.session-card {
+  display: grid;
+  grid-template-columns: minmax(40px, max-content) minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: start;
+  width: 100%;
+  padding: 7px 10px 8px;
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--fill);
+  color: var(--label);
+  font: inherit;
+  font-size: var(--text-small);
+  line-height: 16px;
+  text-align: left;
+  transition:
+    background-color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
+}
+.session-card:hover {
+  background: var(--fill-2);
+}
+.session-card:active {
+  transform: scale(0.98);
+}
+.session-card:focus-visible,
+.session-show:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 0;
+}
+/* The current or next session: the week grid's event card, a size up. */
+.session-card[data-featured] {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 3px;
+  padding: 8px 10px 9px 13px;
+  background: var(--week-event);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.session-card[data-featured]:hover {
+  background: linear-gradient(var(--fill), var(--fill)), var(--week-event);
+}
+.session-card[data-featured][data-tentative] {
+  background: var(--elevated);
+  box-shadow:
+    inset 3px 0 0 var(--accent),
+    inset 0 0 0 1px var(--accent-tint);
+}
+:root[data-inactive] .session-card[data-featured] {
+  box-shadow: inset 3px 0 0 var(--label-3);
+}
+.session-card-when {
+  display: flex;
   align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.session-card-time,
+.session-card-start {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.session-card-day,
+.session-card-end {
+  font-size: var(--text-caption);
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.session-card-day {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.session-card-clock {
+  display: grid;
+  line-height: 15px;
+}
+.session-card-body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.session-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.session-card[data-featured] .session-card-title {
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+.session-card[data-tentative] .session-card-title {
+  font-style: italic;
+}
+.session-card-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  min-width: 0;
+  font-size: var(--text-caption);
+  line-height: 14px;
+  color: var(--label-2);
+}
+.session-card-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.session-card-place > svg {
+  flex-shrink: 0;
+}
+.session-card-place > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag.session-card-tag {
+  height: 16px;
+  padding: 0 6px;
+}
+/* Show Timetable sits below a hairline, as after a menu separator. */
+.session-show {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-height: 28px;
+  margin-top: 7px;
   padding: 6px 8px;
   border: 0;
   border-radius: var(--radius-m);
@@ -645,56 +801,25 @@ ol {
   color: var(--label);
   font: inherit;
   font-size: var(--text-body);
-  line-height: 16px;
   text-align: left;
   transition: background-color var(--fast) var(--ease);
 }
-.next-session-row:hover {
-  background: var(--fill);
-}
-.next-session-row:active {
-  background: var(--fill-2);
-}
-.next-session-row-time {
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.next-session-row-title,
-.next-session-row-day,
-.next-session-row-meta {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.next-session-row-title {
-  font-weight: 500;
-}
-.next-session-row[data-tentative] .next-session-row-title {
-  font-style: italic;
-}
-.next-session-row-day,
-.next-session-row-meta {
-  font-size: var(--text-caption);
-  line-height: 14px;
-  color: var(--label-2);
-}
-.next-session-row-day {
-  font-variant-numeric: tabular-nums;
-}
-/* Show Timetable sits below a hairline, as after a menu separator. */
-.next-session-show {
-  position: relative;
-  display: block;
-  margin-top: 9px;
-}
-.next-session-show::before {
+.session-show::before {
   content: "";
   position: absolute;
-  inset: -5px 8px auto;
+  inset: -4px 6px auto;
   height: 1px;
   background: var(--separator);
+}
+.session-show > svg {
+  flex-shrink: 0;
+  color: var(--label-2);
+}
+.session-show:hover {
+  background: var(--fill);
+}
+.session-show:active {
+  background: var(--fill-2);
 }
 /* Title above subtitle, as an NSWindow title/subtitle pair. */
 .toolbar-title {
@@ -3283,9 +3408,9 @@ div.assistant-text {
 }
 
 /* The window itself stays opaque; only the raised shell's content is clear. */
-:root[data-palette-site],
-:root[data-palette-site] body,
-.app[data-palette][data-view="site"] .content {
+:root[data-overlay-site],
+:root[data-overlay-site] body,
+.app[data-overlay][data-view="site"] .content {
   background: transparent;
 }
 .page-heading {

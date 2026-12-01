@@ -647,13 +647,27 @@ pub async fn history_state(view: &tauri::Webview, base: url::Url) -> Result<(boo
     }
 }
 
-/// Raise the trusted shell over sibling Moodle views without unloading/hiding them.
-/// CSS makes only the content area transparent while the palette is open.
-pub fn quick_open(app: &AppHandle, open: bool) -> Result<(), String> {
+#[repr(u8)]
+#[derive(Clone, Copy)]
+pub enum ShellOverlay {
+    QuickOpen = 1,
+    Timetable = 2,
+}
+
+/// Keep the trusted shell above Moodle until all its overlays have closed.
+pub fn shell_overlay(app: &AppHandle, overlay: ShellOverlay, open: bool) -> Result<(), String> {
     #[cfg(target_os = "macos")]
-    app.state::<AppState>()
-        .quick_open_visible
-        .store(open, std::sync::atomic::Ordering::Relaxed);
+    let open = {
+        use std::sync::atomic::Ordering::Relaxed;
+        let state = app.state::<AppState>();
+        let bit = overlay as u8;
+        if open {
+            state.shell_overlays.fetch_or(bit, Relaxed);
+            true
+        } else {
+            state.shell_overlays.fetch_and(!bit, Relaxed) & !bit != 0
+        }
+    };
     let label = if open {
         Some("shell".to_owned())
     } else {
@@ -666,8 +680,10 @@ pub fn quick_open(app: &AppHandle, open: bool) -> Result<(), String> {
     };
     if let Some(view) = label.and_then(|label| app.get_webview(&label)) {
         #[cfg(target_os = "macos")]
-        crate::native_overlay::raise(&view).map_err(|_| "Could not show Quick Open.")?;
-        view.set_focus().map_err(|_| "Could not focus the view.")?;
+        crate::native_overlay::raise(&view).map_err(|_| "Could not arrange the window views.")?;
+        if open || matches!(overlay, ShellOverlay::QuickOpen) {
+            view.set_focus().map_err(|_| "Could not focus the view.")?;
+        }
     }
     Ok(())
 }

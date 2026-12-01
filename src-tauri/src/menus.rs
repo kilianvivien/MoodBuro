@@ -68,6 +68,11 @@ pub fn rebuild(app: &AppHandle, language: md_store::Language) -> tauri::Result<(
     let settings = MenuItemBuilder::with_id("settings", text("Settings…", "Réglages…"))
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
+    let check_updates = MenuItemBuilder::with_id(
+        "check-for-updates",
+        text("Check for Updates", "Vérifier les mises à jour"),
+    )
+    .build(app)?;
     let add = MenuItemBuilder::with_id(
         "add-site",
         text("Add Organisation…", "Ajouter une organisation…"),
@@ -119,6 +124,7 @@ pub fn rebuild(app: &AppHandle, language: md_store::Language) -> tauri::Result<(
     .build(app)?;
     let app_menu = SubmenuBuilder::new(app, "MoodBuro")
         .about_with_text(text("About MoodBuro", "À propos de MoodBuro"), None)
+        .item(&check_updates)
         .separator()
         .item(&settings)
         .separator()
@@ -226,13 +232,15 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     app.on_menu_event(|app, event| {
         let id = event.id().as_ref();
         let view = if id == "add-site" { "onboarding" } else { id };
-        if crate::timetable::upcoming::handle_next_menu(app, id) {
+        if crate::timetable::upcoming::handle_tray_menu(app, id) {
             return;
         }
         if id == "show-next-session" {
             if let Err(error) = crate::timetable::upcoming::show_next(app) {
                 let _ = app.emit_to("shell", "shell://error", error);
             }
+        } else if id == "check-for-updates" {
+            crate::updates::check_from_menu(app);
         } else if id == "ctx:check" {
             crate::notifications::check_now(app);
         } else if let Some(action) = id.strip_prefix("ctx:") {

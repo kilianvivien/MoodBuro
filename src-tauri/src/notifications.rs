@@ -71,6 +71,10 @@ pub fn install_click_handler(app: &AppHandle) -> tauri_plugin_notification::Resu
                 .and_then(|n| n.extra().get(key))
                 .and_then(|value| value.as_str())
         };
+        if extra("kind") == Some("app-update") {
+            crate::updates::show_settings(&handle);
+            return;
+        }
         if extra("kind") == Some("timetable") {
             if let (Some(site), Some(user), Some(week), Some(uid), Some(start)) = (
                 extra("siteId"),

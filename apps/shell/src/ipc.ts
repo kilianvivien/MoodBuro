@@ -262,6 +262,8 @@ export type ShellView =
   | "agenda"
   | "quick-open"
   | "quick-open-close"
+  | "timetable-popup"
+  | "timetable-popup-close"
   | "bookmarks"
   | "uploads";
 export type NavAction =

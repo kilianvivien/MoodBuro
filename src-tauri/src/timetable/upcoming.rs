@@ -215,7 +215,6 @@ pub fn open_reader_source(
     )
 }
 
-const NEXT_MENU_PREFIX: &str = "timetable-next:";
 const TRAY_MENU_PREFIX: &str = "timetable-tray:";
 const NEXT_DAYS: u32 = 7;
 
@@ -248,48 +247,6 @@ fn next_sessions<'a>(
     });
     list.truncate(4);
     list
-}
-
-fn session_label(session: &UpcomingSession, fr: bool) -> String {
-    let day = chrono::NaiveDate::parse_from_str(&session.card.date, "%Y-%m-%d");
-    let date = day
-        .map(|day| {
-            use chrono::Datelike;
-            const DAYS: [&str; 7] = ["lun.", "mar.", "mer.", "jeu.", "ven.", "sam.", "dim."];
-            const MONTHS: [&str; 12] = [
-                "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.",
-                "nov.", "déc.",
-            ];
-            if fr {
-                format!(
-                    "{} {} {}",
-                    DAYS[day.weekday().num_days_from_monday() as usize],
-                    day.day(),
-                    MONTHS[day.month0() as usize]
-                )
-            } else {
-                day.format("%a %-d %b").to_string()
-            }
-        })
-        .unwrap_or_else(|_| session.card.date.clone());
-    let tr = |en, french| if fr { french } else { en };
-    let time = match (&session.card.start, &session.card.end) {
-        (Some(start), Some(end)) => format!("{start}–{end}"),
-        (Some(start), None) => start.clone(),
-        _ if session.card.all_day => tr("All day", "Toute la journée").into(),
-        _ => tr("Time unset", "Sans heure").into(),
-    };
-    let mut label = format!("{date} {time} · {}", compact_label(&session.title, 48));
-    if let Some(location) = &session.card.location {
-        label.push_str(&format!(" · {}", compact_label(location, 24)));
-    }
-    if session.card.remote {
-        label.push_str(tr(" · Remote", " · À distance"));
-    }
-    if session.card.tentative {
-        label.push_str(tr(" · Tentative", " · Provisoire"));
-    }
-    label
 }
 
 fn compact_label(text: &str, limit: usize) -> String {
@@ -413,25 +370,23 @@ fn navigation_id(
     serde_json::to_string(&target).map(|value| format!("{prefix}{value}"))
 }
 
-fn in_progress(session: &UpcomingSession, now: i64, today: &str) -> bool {
-    if session.card.all_day {
-        return session.card.date.as_str() <= today;
-    }
-    session.start_at.is_some_and(|start| start <= now)
-        && session.end_at.is_some_and(|end| end > now)
-}
-
 pub struct TrayTimetable {
     pub item: Option<(String, String)>,
     pub next_refresh: i64,
 }
 
-pub fn tray_next(
-    app: &AppHandle,
-    site: &md_store::Site,
-    fr: bool,
-    now: i64,
-) -> Option<TrayTimetable> {
+fn tray_session_item(site: &md_store::Site, session: &UpcomingSession) -> Option<(String, String)> {
+    let id = navigation_id(
+        TRAY_MENU_PREFIX,
+        &site.id,
+        site.user_id,
+        session_target(session),
+    )
+    .ok()?;
+    Some((id, compact_label(&session.title, 15)))
+}
+
+pub fn tray_next(app: &AppHandle, site: &md_store::Site, now: i64) -> Option<TrayTimetable> {
     if !md_inspcal::supports_site(&site.wwwroot) {
         return None;
     }
@@ -465,123 +420,18 @@ pub fn tray_next(
         .filter(|&time| time > now)
         .fold(paris_midnight, i64::min);
     let sessions = next_sessions(&result.sessions, now, &today, &through);
-    let item = sessions.first().and_then(|session| {
-        let label = match (in_progress(session, now, &today), fr) {
-            (true, false) => "Now",
-            (true, true) => "En cours",
-            (false, false) => "Next",
-            (false, true) => "À suivre",
-        };
-        let id = navigation_id(
-            TRAY_MENU_PREFIX,
-            &site.id,
-            site.user_id,
-            session_target(session),
-        )
-        .ok()?;
-        Some((id, format!("{label} · {}", session_label(session, fr))))
-    });
+    let item = sessions
+        .first()
+        .and_then(|session| tray_session_item(site, session));
     Some(TrayTimetable { item, next_refresh })
 }
 
-pub fn popup_next(app: &AppHandle, site_id: String, user_id: i64, left: f64) -> Result<(), String> {
-    use tauri::menu::{MenuBuilder, MenuItemBuilder};
-    const FAILED: &str = "Could not show upcoming timetable sessions.";
-    if !left.is_finite() {
-        return Err(FAILED.into());
-    }
-    let window = app.get_window("main").ok_or(FAILED)?;
-    let now = now_seconds();
-    let today = md_inspcal::week::paris_date(now);
-    let through = upcoming_range(&today, NEXT_DAYS + 1)?;
-    let result = read(app, &site_id, user_id, &today, NEXT_DAYS + 1)?;
-    let sessions = next_sessions(&result.sessions, now, &today, &through);
-    let fr = crate::menus::french(app);
-    let tr = |en, french| if fr { french } else { en };
-    let show_id =
-        |show| navigation_id(NEXT_MENU_PREFIX, &site_id, user_id, show).map_err(|_| FAILED);
-    let mut menu = MenuBuilder::new(app);
-    let heading = if let Some(session) = sessions.first() {
-        if in_progress(session, now, &today) {
-            tr("Now", "En cours")
-        } else {
-            tr("Next", "À suivre")
-        }
-    } else if result.has_saved_week {
-        tr(
-            "No sessions in the next 7 days",
-            "Aucune séance dans les 7 prochains jours",
-        )
-    } else {
-        tr("No saved timetable week", "Aucune semaine enregistrée")
-    };
-    menu = menu.item(
-        &MenuItemBuilder::new(heading)
-            .enabled(false)
-            .build(app)
-            .map_err(|_| FAILED)?,
-    );
-    for (index, session) in sessions.into_iter().enumerate() {
-        if index == 1 {
-            menu = menu.item(
-                &MenuItemBuilder::new(tr("Later", "Plus tard"))
-                    .enabled(false)
-                    .build(app)
-                    .map_err(|_| FAILED)?,
-            );
-        }
-        let id = show_id(session_target(session))?;
-        menu = menu.item(
-            &MenuItemBuilder::with_id(id, session_label(session, fr))
-                .build(app)
-                .map_err(|_| FAILED)?,
-        );
-    }
-    let id = show_id(SessionTarget {
-        date: today,
-        uid: None,
-        week_key: None,
-    })?;
-    let menu = menu
-        .separator()
-        .item(
-            &MenuItemBuilder::with_id(id, tr("Show Timetable", "Afficher l’emploi du temps"))
-                .build(app)
-                .map_err(|_| FAILED)?,
-        )
-        .build()
-        .map_err(|_| FAILED)?;
-    let width = window
-        .inner_size()
-        .map_err(|_| FAILED)?
-        .to_logical::<f64>(window.scale_factor().map_err(|_| FAILED)?)
-        .width;
-    window
-        .popup_menu_at(
-            &menu,
-            tauri::LogicalPosition::new(left.clamp(0.0, width), crate::windows::TOOLBAR),
-        )
-        .map_err(|_| FAILED.into())
-}
-
-pub fn handle_next_menu(app: &AppHandle, id: &str) -> bool {
-    let (value, from_tray) = if let Some(value) = id.strip_prefix(NEXT_MENU_PREFIX) {
-        (value, false)
-    } else if let Some(value) = id.strip_prefix(TRAY_MENU_PREFIX) {
-        (value, true)
-    } else {
+pub fn handle_tray_menu(app: &AppHandle, id: &str) -> bool {
+    let Some(value) = id.strip_prefix(TRAY_MENU_PREFIX) else {
         return false;
     };
     if let Ok(target) = serde_json::from_str::<Navigation>(value) {
-        let state = app.state::<AppState>();
-        let still_active = from_tray
-            || state
-                .active
-                .lock()
-                .is_ok_and(|active| active.as_ref() == Some(&target.site_id));
-        if still_active {
-            let _ = navigate(app, target);
-        }
+        let _ = navigate(app, target);
     }
     true
 }
@@ -664,7 +514,7 @@ mod tests {
             uid: "session".into(), date: "2026-03-29".into(), last_date: "2026-03-29".into(),
             start_at: Some(start), end_at: Some(start + 3600), all_day: false, tentative: true,
             timing: "2026-03-29|09:00|10:00".into(),
-            payload: r#"{"title":"Public Finance","start":"09:00","end":"10:00","locationNote":"West building"}"#.into(),
+            payload: r#"{"title":"Conférence & finances publiques","start":"09:00","end":"10:00","locationNote":"West building"}"#.into(),
         };
         store
             .commit_timetable_week(&week, std::slice::from_ref(&row), None, "first", 1)
@@ -684,8 +534,21 @@ mod tests {
         assert_eq!(session.card.location.as_deref(), Some("West building"));
         assert_eq!(session.location_note, session.card.location);
         assert!(session.card.tentative);
-        assert!(session_label(session, true).starts_with("dim. 29 mars 09:00–10:00"));
-        assert!(in_progress(session, start, "2026-03-29"));
+        let (id, label) = tray_session_item(&site, session).unwrap();
+        assert_eq!(label, "Conférence && fi…");
+        assert_eq!(compact_label("Économie", 15), "Économie");
+        let target: Navigation =
+            serde_json::from_str(id.strip_prefix(TRAY_MENU_PREFIX).unwrap()).unwrap();
+        assert_eq!(target.site_id, site.id);
+        let NavigationTarget::Saved { show } = target.target else {
+            panic!("Tray menu must open the saved session");
+        };
+        assert_eq!(show.uid.as_deref(), Some("session"));
+        assert_eq!(show.week_key.as_deref(), Some("week"));
+        assert_eq!(
+            next_sessions(&result.sessions, start, "2026-03-29", "2026-04-05").len(),
+            1
+        );
         assert!(
             next_sessions(&result.sessions, start + 3600, "2026-03-29", "2026-04-05").is_empty()
         );

@@ -446,8 +446,6 @@ if (demo) {
 }
 
 export const timetable = {
-  nextMenu: (siteId: string, userId: number, left: number) =>
-    invoke<void>("timetable_next_menu", { siteId, userId, left }),
   onChanged: (refresh: () => void): Promise<() => void> => {
     if (desktop) return listen(changedEvent, refresh);
     if (!demo) return Promise.resolve(() => {});

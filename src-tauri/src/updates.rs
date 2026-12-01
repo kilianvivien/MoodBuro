@@ -2,12 +2,23 @@
 use crate::AppState;
 use std::{sync::Mutex, time::Duration};
 use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 const BETA_FEED: &str =
     "https://github.com/kilianvivien/MoodBuro/releases/download/beta-feed/beta.json";
 const STABLE_FEED: &str =
     "https://github.com/kilianvivien/MoodBuro/releases/latest/download/latest.json";
 const KEY: Option<&str> = option_env!("MOODBURO_UPDATE_PUBLIC_KEY");
+const UNCONFIGURED: &str = "Update unavailable.";
+const BUSY: &str = "Update already running.";
+
+pub enum CheckOutcome {
+    Current,
+    Available(String),
+    Ready,
+}
+
 #[derive(Clone, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
@@ -93,17 +104,14 @@ fn trusted_download(url: &url::Url) -> bool {
         && url.query().is_none()
         && url.fragment().is_none()
 }
-pub async fn check(app: &AppHandle) -> Result<(), String> {
+pub async fn check(app: &AppHandle) -> Result<CheckOutcome, String> {
     if !configured() {
-        return Err("Update unavailable.".into());
+        return Err(UNCONFIGURED.into());
     }
     let state = app.state::<State>();
-    let _guard = state
-        .operation
-        .try_lock()
-        .map_err(|_| "Update already running.")?;
+    let _guard = state.operation.try_lock().map_err(|_| BUSY)?;
     if status(app)?.phase == "ready" {
-        return Ok(());
+        return Ok(CheckOutcome::Ready);
     }
     phase(app, "checking");
     let result = async {
@@ -133,7 +141,8 @@ pub async fn check(app: &AppHandle) -> Result<(), String> {
             }
             let mut pending = state.pending.lock().await;
             let mut value = state.status.lock().expect("update status");
-            value.version = update.as_ref().map(|u| u.version.clone());
+            let version = update.as_ref().map(|u| u.version.clone());
+            value.version = version.clone();
             value.notes = update
                 .as_ref()
                 .and_then(|u| u.body.as_ref().map(|s| s.chars().take(12000).collect()));
@@ -144,7 +153,7 @@ pub async fn check(app: &AppHandle) -> Result<(), String> {
             }
             .into();
             *pending = update;
-            Ok(())
+            Ok(version.map_or(CheckOutcome::Current, CheckOutcome::Available))
         }
         Err(_) => {
             phase(app, "checkFailed");
@@ -154,10 +163,7 @@ pub async fn check(app: &AppHandle) -> Result<(), String> {
 }
 pub async fn install(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<State>();
-    let _guard = state
-        .operation
-        .try_lock()
-        .map_err(|_| "Update already running.")?;
+    let _guard = state.operation.try_lock().map_err(|_| BUSY)?;
     let pending = state.pending.lock().await;
     let update = pending.as_ref().ok_or("Check for updates first.")?;
     {
@@ -189,16 +195,114 @@ pub async fn install(app: &AppHandle) -> Result<(), String> {
     phase(app, "ready");
     Ok(())
 }
+
+fn available_message(version: &str, fr: bool) -> String {
+    if fr {
+        format!("La version {version} de MoodBuro est disponible.")
+    } else {
+        format!("MoodBuro {version} is available.")
+    }
+}
+
+pub fn show_settings(app: &AppHandle) {
+    crate::tray::show(app);
+    crate::menus::show_local_view(app, "settings");
+}
+
+pub fn check_from_menu(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = check(&app).await;
+        let fr = crate::menus::french(&app);
+        let text = |en, french| if fr { french } else { en };
+        let (message, open_settings) = match result {
+            Ok(CheckOutcome::Available(version)) => (available_message(&version, fr), true),
+            Ok(CheckOutcome::Current) => (
+                text("MoodBuro is up to date.", "MoodBuro est à jour.").into(),
+                false,
+            ),
+            Ok(CheckOutcome::Ready) => (
+                text(
+                    "Update installed. Relaunch MoodBuro to finish.",
+                    "Mise à jour installée. Relancez MoodBuro pour terminer.",
+                )
+                .into(),
+                true,
+            ),
+            Err(error) if error == BUSY => (
+                text(
+                    "An update check or installation is already in progress.",
+                    "Une recherche ou une installation est déjà en cours.",
+                )
+                .into(),
+                true,
+            ),
+            Err(error) if error == UNCONFIGURED => (
+                text(
+                    "Updates are unavailable in this build.",
+                    "Les mises à jour sont indisponibles dans cette version.",
+                )
+                .into(),
+                false,
+            ),
+            Err(_) => (
+                text(
+                    "Could not check for updates. Check your connection and try again.",
+                    "Recherche impossible. Vérifiez votre connexion puis réessayez.",
+                )
+                .into(),
+                false,
+            ),
+        };
+        let buttons = if open_settings {
+            MessageDialogButtons::OkCancelCustom(
+                text("Open Settings", "Ouvrir les réglages").into(),
+                text("Close", "Fermer").into(),
+            )
+        } else {
+            MessageDialogButtons::Ok
+        };
+        app.dialog()
+            .message(message)
+            .title(text("Software Updates", "Mises à jour"))
+            .buttons(buttons)
+            .show(move |accepted| {
+                if open_settings && accepted {
+                    show_settings(&app);
+                }
+            });
+    });
+}
+
+async fn check_and_notify(app: &AppHandle, notified_version: &mut Option<String>) {
+    let Ok(CheckOutcome::Available(version)) = check(app).await else {
+        return;
+    };
+    if notified_version.as_ref() != Some(&version)
+        && app
+            .notification()
+            .builder()
+            .title("MoodBuro")
+            .body(available_message(&version, crate::menus::french(app)))
+            .extra("kind", "app-update")
+            .show()
+            .is_ok()
+    {
+        *notified_version = Some(version);
+    }
+}
+
 pub fn start(app: &AppHandle) {
     if !configured() {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        let mut notified_version = None;
         loop {
             // Fail closed if preferences cannot be read. Manual checks remain available.
             if status(&app).is_ok_and(|s| s.automatic) {
-                let _ = check(&app).await;
+                check_and_notify(&app, &mut notified_version).await;
             }
             tokio::time::sleep(Duration::from_secs(6 * 60 * 60)).await;
         }

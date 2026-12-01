@@ -94,6 +94,8 @@ const french: Record<string, string> = {
   "Bookmark unavailable.": "Ce signet n’est plus disponible.",
   "Could not show bookmarks.": "Impossible d’afficher les signets.",
   "Could not show Quick Open.": "Impossible d’afficher l’ouverture rapide.",
+  "Could not arrange the window views.":
+    "Impossible d’organiser les vues de la fenêtre.",
   "Could not focus the view.": "Impossible de sélectionner la vue.",
   // AI assistant (src-tauri/src/assistant.rs, md-assistant::Error)
   "The AI provider rejected this API key. Check the key in Settings.":

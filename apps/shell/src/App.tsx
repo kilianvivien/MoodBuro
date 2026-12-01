@@ -95,6 +95,8 @@ export default function App() {
   const [bookmarkDraft, setBookmarkDraft] = useState<Bookmark | null>(null);
   const [bookmarkRevision, setBookmarkRevision] = useState(0);
   const [palette, setPalette] = useState(false);
+  // The toolbar's upcoming-sessions panel, raised over Moodle like the palette.
+  const [sessionsOpen, setSessionsOpen] = useState(false);
   // Bumped after a refresh asked from a context menu, to remount the open list.
   const [listRevision, setListRevision] = useState(0);
   const [connection, dispatch] = useReducer(reduce, idle);
@@ -251,15 +253,29 @@ export default function App() {
     setPalette(false);
   }
   useEffect(() => {
-    document.documentElement.toggleAttribute(
-      "data-palette-site",
-      palette && view === "site",
-    );
     void ipc
       .shellView(palette ? "quick-open" : "quick-open-close")
       .catch(failed);
-    return () => document.documentElement.removeAttribute("data-palette-site");
   }, [palette, view]);
+  // Rust keeps its own state for each overlay, so they open and close independently.
+  const sessionsRaised = useRef(false);
+  useEffect(() => {
+    // Nothing to lower at launch.
+    if (sessionsOpen === sessionsRaised.current) return;
+    sessionsRaised.current = sessionsOpen;
+    void ipc
+      .shellView(sessionsOpen ? "timetable-popup" : "timetable-popup-close")
+      .catch(failed);
+  }, [sessionsOpen]);
+  // While either floats over a Moodle view, only the shell's content is clear.
+  const overlay = palette || sessionsOpen;
+  useEffect(() => {
+    document.documentElement.toggleAttribute(
+      "data-overlay-site",
+      overlay && view === "site",
+    );
+    return () => document.documentElement.removeAttribute("data-overlay-site");
+  }, [overlay, view]);
   function choose(target: QuickTarget) {
     setPalette(false);
     if (target.kind === "site") void openSite(target.siteId);
@@ -633,7 +649,7 @@ export default function App() {
     <I18nProvider locale={locale}>
       <div
         className="app"
-        data-palette={palette || undefined}
+        data-overlay={overlay || undefined}
         data-view={view}
         data-assistant={assistant.panel.open || undefined}
         style={
@@ -698,7 +714,7 @@ export default function App() {
                 key={`${site.id}:${site.userId}`}
                 site={site}
                 paused={palette}
-                onError={failed}
+                onOpenChange={setSessionsOpen}
                 onShow={(target) => showTimetable(site.id, target)}
               />
             )

@@ -725,8 +725,15 @@ fn show_local(app: &AppHandle) -> Result<(), String> {
 #[tauri::command]
 pub fn shell_view(webview: tauri::Webview, app: AppHandle, view: String) -> Result<(), String> {
     shell(&webview)?;
-    if view == "quick-open" || view == "quick-open-close" {
-        return windows::quick_open(&app, view == "quick-open");
+    let overlay = match view.as_str() {
+        "quick-open" => Some((windows::ShellOverlay::QuickOpen, true)),
+        "quick-open-close" => Some((windows::ShellOverlay::QuickOpen, false)),
+        "timetable-popup" => Some((windows::ShellOverlay::Timetable, true)),
+        "timetable-popup-close" => Some((windows::ShellOverlay::Timetable, false)),
+        _ => None,
+    };
+    if let Some((overlay, open)) = overlay {
+        return windows::shell_overlay(&app, overlay, open);
     }
     if !crate::menus::LOCAL_VIEWS.contains(&view.as_str()) {
         return Err("Unknown shell view.".into());
@@ -1508,7 +1515,7 @@ pub fn updates_status(
 #[tauri::command]
 pub async fn updates_check(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
     shell(&webview)?;
-    crate::updates::check(&app).await
+    crate::updates::check(&app).await.map(|_| ())
 }
 #[tauri::command]
 pub async fn updates_install(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
@@ -1642,17 +1649,6 @@ pub fn timetable_reminder_set(
             }
             .into()
         })
-}
-#[tauri::command]
-pub fn timetable_next_menu(
-    webview: tauri::Webview,
-    app: AppHandle,
-    site_id: String,
-    user_id: i64,
-    left: f64,
-) -> Result<(), String> {
-    shell(&webview)?;
-    crate::timetable::upcoming::popup_next(&app, site_id, user_id, left)
 }
 #[tauri::command]
 pub fn timetable_weeks(

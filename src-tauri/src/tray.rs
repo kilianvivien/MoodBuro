@@ -170,7 +170,6 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
     let sites_empty = sites.is_empty();
     let notifications = crate::library::inbox(app).unwrap_or_default();
     let now = now_seconds();
-    let multiple_sites = sites.len() > 1;
     let mut next = None;
     let mut timetable_items = Vec::new();
     for site in sites {
@@ -191,15 +190,10 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
             .ok()
             .flatten();
         let name = compact(short.as_deref().unwrap_or(&site.name), 32);
-        if let Some(timetable) = crate::timetable::upcoming::tray_next(app, &site, fr, now) {
+        if let Some(timetable) = crate::timetable::upcoming::tray_next(app, &site, now) {
             let boundary = timetable.next_refresh;
             next = Some(next.map_or(boundary, |earliest: i64| earliest.min(boundary)));
             if let Some((id, label)) = timetable.item {
-                let label = if multiple_sites {
-                    format!("{name} · {label}")
-                } else {
-                    label
-                };
                 timetable_items.push(MenuItemBuilder::with_id(id, label).build(app)?);
             }
         }

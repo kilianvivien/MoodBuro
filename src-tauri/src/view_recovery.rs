@@ -297,9 +297,10 @@ impl Recovery {
             .lock()
             .is_ok_and(|id| id.as_deref() == Some(self.site.as_str()))
             && state.pending.lock().is_ok_and(|pending| pending.is_none())
-            && !state
-                .quick_open_visible
+            && state
+                .shell_overlays
                 .load(std::sync::atomic::Ordering::Relaxed)
+                == 0
     }
 
     fn is_pending(&self, revision: u64) -> bool {

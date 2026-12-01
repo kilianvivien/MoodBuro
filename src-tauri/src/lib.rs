@@ -57,7 +57,7 @@ pub struct AppState {
     #[cfg(target_os = "macos")]
     view_rebuilds: Mutex<view_recovery::Rebuilds>,
     #[cfg(target_os = "macos")]
-    quick_open_visible: std::sync::atomic::AtomicBool,
+    shell_overlays: std::sync::atomic::AtomicU8,
     /// Organisations whose next download was started by the "save and open" preference.
     open_next: Mutex<std::collections::HashMap<String, std::time::Instant>>,
     /// The saved global shortcut could not be registered at launch.
@@ -144,7 +144,7 @@ pub fn run() {
                 #[cfg(target_os = "macos")]
                 view_rebuilds: Mutex::new(Default::default()),
                 #[cfg(target_os = "macos")]
-                quick_open_visible: Default::default(),
+                shell_overlays: Default::default(),
                 open_next: Mutex::new(Default::default()),
                 shortcut_unavailable: Default::default(),
             });
@@ -289,7 +289,6 @@ pub fn run() {
             commands::timetable_discard,
             commands::timetable_upcoming,
             commands::timetable_reminder_set,
-            commands::timetable_next_menu,
             commands::timetable_weeks,
             commands::timetable_week,
             commands::timetable_edit,

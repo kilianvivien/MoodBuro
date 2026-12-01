@@ -9,7 +9,6 @@ fn main() {
             "timetable_discard",
             "timetable_upcoming",
             "timetable_reminder_set",
-            "timetable_next_menu",
             "timetable_weeks",
             "timetable_week",
             "timetable_edit",
