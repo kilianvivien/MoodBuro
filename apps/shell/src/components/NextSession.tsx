@@ -299,13 +299,14 @@ export function NextSession({
   site: Site;
   paused: boolean;
   onShow: (target: TimetableTarget) => void;
-  /** The panel is open: App raises the shell above the Moodle view. */
-  onOpenChange: (open: boolean) => void;
+  /** Resolve once the shell has changed its stacking order. */
+  onOpenChange: (open: boolean) => Promise<boolean>;
 }) {
   const popover = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const open = useRef(false);
+  const pendingLayer = useRef<Promise<boolean> | null>(null);
   const { reads, sessions, now } = useUpcomingSessions(
     [site],
     TOOLBAR_DAYS + 1,
@@ -317,7 +318,27 @@ export function NextSession({
   const report = useEffectEvent((value: boolean) => {
     if (open.current === value) return;
     open.current = value;
-    onOpenChange(value);
+    const element = panel.current;
+    const request = onOpenChange(value);
+    pendingLayer.current = value ? request : null;
+    if (!value) {
+      element?.removeAttribute("data-layer-ready");
+      return;
+    }
+    // Let the entrance animation start once AppKit has brought the shell forward.
+    void request.then((ready) => {
+      if (
+        pendingLayer.current !== request ||
+        !element?.matches(":popover-open")
+      )
+        return;
+      if (!ready) {
+        element.hidePopover();
+        return;
+      }
+      element.setAttribute("data-layer-ready", "");
+      element.querySelector<HTMLButtonElement>("button")?.focus();
+    });
   });
   // Quick Open (or anything else that pauses the toolbar) takes over.
   useEffect(() => {
@@ -363,10 +384,7 @@ export function NextSession({
     element.style.left = `${left}px`;
   }
   function toggled(event: ToggleEvent<HTMLDivElement>) {
-    const opened = event.newState === "open";
-    report(opened);
-    if (opened)
-      panel.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    report(event.newState === "open");
   }
 
   return (

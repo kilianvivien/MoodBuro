@@ -13,6 +13,11 @@ The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 a
 
 MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
 
+## Fixes in 0.4.2
+
+- Separators set the next timetable session apart in the macOS menu bar.
+- The upcoming sessions panel opens smoothly over the Moodle page.
+
 ## What’s new in 0.4.1
 
 - **Session cards under the toolbar calendar**. The panel opens directly below the button and groups upcoming sessions by day. Select a card to open that session in Agenda › Timetable.

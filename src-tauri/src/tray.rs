@@ -237,8 +237,11 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
         }
         menu = menu.item(&site_menu.build()?);
     }
-    for item in &timetable_items {
-        menu = menu.item(item);
+    if !timetable_items.is_empty() {
+        menu = menu.separator();
+        for item in &timetable_items {
+            menu = menu.item(item);
+        }
     }
     if !sites_empty {
         menu = menu.separator();

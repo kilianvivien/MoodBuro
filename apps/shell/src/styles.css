@@ -324,6 +324,13 @@ ol {
   flex-direction: column;
   background: var(--window);
 }
+/* The native window provides the backing. Keep the shell clear over Moodle
+   regardless of whether a popover is open, so reordering it never covers Moodle. */
+:root:has(.app[data-native] .content[data-view="site"]),
+:root:has(.app[data-native] .content[data-view="site"]) body,
+.app[data-native] .content[data-view="site"] {
+  background: transparent;
+}
 
 /* ---------- Sidebar ---------- */
 
@@ -614,6 +621,10 @@ ol {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  visibility: hidden;
+}
+.next-session-preview:popover-open[data-layer-ready] {
+  visibility: visible;
   transform-origin: top right;
   animation: panel-in var(--medium) var(--ease-out) both;
 }
@@ -3407,12 +3418,6 @@ div.assistant-text {
   font-size: var(--text-small);
 }
 
-/* The window itself stays opaque; only the raised shell's content is clear. */
-:root[data-overlay-site],
-:root[data-overlay-site] body,
-.app[data-overlay][data-view="site"] .content {
-  background: transparent;
-}
 .page-heading {
   flex: 1 1 240px;
   flex-wrap: wrap;

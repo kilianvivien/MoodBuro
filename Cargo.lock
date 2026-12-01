@@ -2572,7 +2572,7 @@ checksum = "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4"
 
 [[package]]
 name = "md-assistant"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "reqwest 0.12.28",
  "serde",
@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "md-inspcal"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64 0.22.1",
  "inspcal-engine",
@@ -2598,7 +2598,7 @@ dependencies = [
 
 [[package]]
 name = "md-moodle"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base64 0.22.1",
  "md5",
@@ -2614,14 +2614,14 @@ dependencies = [
 
 [[package]]
 name = "md-notifier"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "md-moodle",
 ]
 
 [[package]]
 name = "md-os"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "libc",
  "sha2 0.10.9",
@@ -2629,7 +2629,7 @@ dependencies = [
 
 [[package]]
 name = "md-secrets"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "keyring",
  "serde",
@@ -2639,7 +2639,7 @@ dependencies = [
 
 [[package]]
 name = "md-store"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "rusqlite",
  "serde",
@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "moodburo"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "block2",
  "chrono",

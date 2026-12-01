@@ -22,6 +22,11 @@ Le DMG universel contient les versions **Apple Silicon et Intel**, avec macOS 12
 
 MoodBuro utilise une **signature ad hoc et n’est pas notarié**. macOS peut demander d’autoriser sa première ouverture dans Réglages Système → Confidentialité et sécurité. Depuis la version 0.2.0, recherchez la mise à jour dans Réglages → Général. Pour une première installation ou depuis une version antérieure, installez le DMG manuellement.
 
+## Correctifs de la version 0.4.2
+
+- Dans le menu de la barre des menus de macOS, des séparateurs isolent la prochaine séance de l’emploi du temps.
+- Le panneau des prochaines séances s’ouvre sans faire scintiller la page Moodle.
+
 ## Nouveautés de la version 0.4.1
 
 - **Cartes de séances sous le calendrier de la barre d’outils**. Le panneau s’ouvre sous le bouton et regroupe les prochaines séances par jour. Sélectionnez une carte pour ouvrir la séance dans Agenda › Emploi du temps.
