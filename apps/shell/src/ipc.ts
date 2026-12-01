@@ -220,6 +220,8 @@ export type MoodlePage =
   | "calendar"
   | "calendar-export"
   | "calendar-day"
+  | "calendar-event"
+  | "assignment"
   | "course"
   | "activity";
 
@@ -291,7 +293,13 @@ export interface AssistantStatus {
 /** A Moodle item an answer relied on; opened through `openPage`. */
 export interface AssistantSource {
   kind:
-    "course" | "activity" | "deadline" | "notification" | "file" | "session";
+    | "course"
+    | "activity"
+    | "deadline"
+    | "notification"
+    | "file"
+    | "session"
+    | "assignment";
   id: number;
   page: MoodlePage;
   value: number | null;
@@ -302,6 +310,8 @@ export interface AssistantSource {
   key?: string;
   /** A saved timetable session, shown as a card; times are Paris wall time. */
   session?: AssistantSessionCard;
+  assignmentStatus?:
+    "draft" | "submitted" | "not_submitted" | "unknown" | "service_unavailable";
 }
 export interface AssistantSessionCard {
   /** `YYYY-MM-DD`, inclusive. */
@@ -318,6 +328,7 @@ export interface AssistantSessionCard {
 export type AssistantNoteCode =
   | "courses"
   | "activities"
+  | "assignments"
   | "agenda"
   | "notifications"
   | "files"
@@ -371,6 +382,7 @@ export interface AssistantPrompt {
 export type AssistantStep =
   | "courses"
   | "activities"
+  | "assignments"
   | "agenda"
   | "notifications"
   | "files"

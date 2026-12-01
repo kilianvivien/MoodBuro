@@ -499,7 +499,7 @@ mod native {
                 &corrected.selected,
                 std::slice::from_ref(&original.selected),
                 "",
-                Some(15),
+                Some(1440),
             )
             .unwrap(),
         )
@@ -514,5 +514,6 @@ mod native {
             );
         }
         assert!(second.contains("BEGIN:VALARM"));
+        assert!(second.contains("TRIGGER:-P1D"));
     }
 }

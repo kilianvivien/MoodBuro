@@ -3568,3 +3568,36 @@ div.assistant-text {
 .settings-prefix {
   width: 12em;
 }
+
+.agenda-view-switcher {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.agenda-view-switcher .segmented {
+  display: flex;
+  max-width: 100%;
+}
+
+.agenda-view-switcher .segment {
+  min-width: 0;
+}
+
+.agenda-view-switcher .segment span {
+  min-height: 22px;
+  height: 100%;
+  padding-inline: 8px;
+  justify-content: center;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.briefing-day .section-footnote {
+  margin-block: 4px;
+}
+
+.briefing-row .row-title,
+.briefing-row .row-subtitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

@@ -87,6 +87,26 @@ pub async fn open_page(
         }
     }
     let base = normalize_site(&saved.wwwroot).map_err(|e| e.to_string())?;
+    if name == "calendar-event" {
+        let event = agenda(app)?
+            .items
+            .into_iter()
+            .find(|event| event.site_id == id && Some(event.id) == value)
+            .ok_or("This event is no longer available. Refresh the agenda.")?;
+        let mut target = md_moodle::page_url(&base, Page::CalendarDay(event.time_start))
+            .map_err(|e| e.to_string())?;
+        target
+            .query_pairs_mut()
+            .append_pair("moodburoevent", &event.id.to_string());
+        return crate::commands::restore_site_at(app, id, Some(target)).await;
+    }
+    if name == "assignment" {
+        let module = value
+            .filter(|id| crate::assistant::has_assignment_source(app, &saved, *id))
+            .ok_or("This assignment is no longer available. Ask the assistant to check again.")?;
+        let target = activity_url(&base, "assign", module)?;
+        return crate::commands::restore_site_at(app, id, Some(target)).await;
+    }
     if name == "activity" {
         let activity = activities(app)?
             .into_iter()

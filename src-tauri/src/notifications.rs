@@ -66,6 +66,28 @@ pub fn install_click_handler(app: &AppHandle) -> tauri_plugin_notification::Resu
         if action.action_id() != "tap" {
             return;
         }
+        let extra = |key| {
+            notification
+                .and_then(|n| n.extra().get(key))
+                .and_then(|value| value.as_str())
+        };
+        if extra("kind") == Some("timetable") {
+            if let (Some(site), Some(user), Some(week), Some(uid), Some(start)) = (
+                extra("siteId"),
+                extra("userId").and_then(|s| s.parse().ok()),
+                extra("weekKey"),
+                extra("uid"),
+                extra("start").and_then(|s| s.parse().ok()),
+            ) {
+                if let Err(error) =
+                    crate::timetable::upcoming::open_reminder(&handle, site, user, week, uid, start)
+                {
+                    crate::tray::show(&handle);
+                    let _ = handle.emit_to("shell", "shell://error", error);
+                }
+            }
+            return;
+        }
         if action
             .notification()
             .and_then(|n| n.extra().get("kind"))

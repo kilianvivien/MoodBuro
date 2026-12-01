@@ -138,6 +138,7 @@ pub struct SessionView {
     #[serde(flatten)]
     session: Value,
     cancelled: bool,
+    reminder_on: bool,
 }
 
 #[derive(Serialize)]
@@ -289,6 +290,7 @@ fn draft_view(
             .map(|session| SessionView {
                 session: serde_json::from_str(&payload(session, selected)).unwrap_or(Value::Null),
                 cancelled: false,
+                reminder_on: false,
             })
             .collect(),
         pending: pending(&questions, &draft.choices),
@@ -659,7 +661,15 @@ pub fn discard(app: &AppHandle, id: &str) {
 /// A saved week, from SQLite only: no PDF, no network.
 pub fn week_view(app: &AppHandle, site: &str, user: i64, key: &str) -> Result<WeekView, String> {
     timetable::supported_site(app, site, user)?;
-    let (week, sessions) = saved(app, site, user, key)?.ok_or("WEEK_MISSING")?;
+    let state = app.state::<AppState>();
+    let store = state.store.lock().map_err(|_| code::STORAGE)?;
+    let (week, sessions) = store
+        .timetable_week(site, user, key)
+        .map_err(|_| code::STORAGE)?
+        .ok_or("WEEK_MISSING")?;
+    let reminders = store
+        .timetable_reminder_uids(site, user, key)
+        .map_err(|_| code::STORAGE)?;
     let options: Options = serde_json::from_str(&week.options_json).unwrap_or_default();
     let choices: Choices = serde_json::from_str(&week.choices_json).unwrap_or_default();
     Ok(WeekView {
@@ -683,6 +693,7 @@ pub fn week_view(app: &AppHandle, site: &str, user: i64, key: &str) -> Result<We
             .map(|s| SessionView {
                 session: serde_json::from_str(&s.payload).unwrap_or(Value::Null),
                 cancelled: false,
+                reminder_on: reminders.contains(&s.uid),
             })
             .collect(),
         questions: Value::Null,
@@ -874,6 +885,7 @@ pub fn export(
         return Err("WEEK_CHANGED".into());
     }
     let options: Options = serde_json::from_str(&week.options_json).unwrap_or_default();
+    let alarm = preferences_get(app, site, user)?.alarm;
     let selected: Value = serde_json::from_str(&week.selected_json).map_err(|_| code::STORAGE)?;
     let mut baselines: Vec<Value> = app
         .state::<AppState>()
@@ -884,7 +896,7 @@ pub fn export(
         .map_err(|_| code::STORAGE)?
         .and_then(|json| serde_json::from_str(&json).ok())
         .unwrap_or_default();
-    let bytes = week::export_calendar(&selected, &baselines, &options.prefix, options.alarm)
+    let bytes = week::export_calendar(&selected, &baselines, &options.prefix, alarm)
         .map_err(|_| md_inspcal::EngineError::Internal.code().to_owned())?;
     let text = String::from_utf8_lossy(&bytes);
     let cancelled = text.matches("STATUS:CANCELLED").count();
@@ -972,16 +984,27 @@ pub fn preferences_set(
 ) -> Result<(), String> {
     timetable::supported_site(app, site, user)?;
     options.validate().map_err(invalid)?;
-    app.state::<AppState>()
-        .store
-        .lock()
-        .map_err(|_| code::STORAGE)?
-        .set_timetable_preferences(
-            site,
-            user,
-            &serde_json::to_string(&options).map_err(|_| code::STORAGE)?,
-        )
-        .map_err(|_| code::STORAGE.into())
+    let alarm_changed = {
+        let state = app.state::<AppState>();
+        let store = state.store.lock().map_err(|_| code::STORAGE)?;
+        let previous: Options = store
+            .timetable_preferences(site, user)
+            .map_err(|_| code::STORAGE)?
+            .and_then(|json| serde_json::from_str(&json).ok())
+            .unwrap_or_default();
+        store
+            .set_timetable_preferences(
+                site,
+                user,
+                &serde_json::to_string(&options).map_err(|_| code::STORAGE)?,
+            )
+            .map_err(|_| code::STORAGE)?;
+        previous.alarm != options.alarm
+    };
+    if alarm_changed {
+        crate::timetable_calendar::changed(app, site, user);
+    }
+    Ok(())
 }
 
 #[cfg(test)]

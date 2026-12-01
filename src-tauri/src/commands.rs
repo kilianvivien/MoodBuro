@@ -713,6 +713,9 @@ pub fn show_onboarding(webview: tauri::Webview, app: AppHandle) -> Result<(), St
 }
 fn show_local(app: &AppHandle) -> Result<(), String> {
     windows::hide_sites(app).map_err(|_| "Could not show the local shell.")?;
+    if let Some(shell) = app.get_webview("shell") {
+        let _ = shell.set_focus();
+    }
     *app.state::<AppState>()
         .active
         .lock()
@@ -1609,6 +1612,36 @@ pub fn timetable_upcoming(
 ) -> Result<crate::timetable::upcoming::UpcomingSessions, String> {
     shell(&webview)?;
     crate::timetable::upcoming::read(&app, &site_id, user_id, &from, days)
+}
+#[tauri::command]
+pub fn timetable_reminder_set(
+    webview: tauri::Webview,
+    app: AppHandle,
+    site_id: String,
+    user_id: i64,
+    week_key: String,
+    uid: String,
+    start_at: Option<i64>,
+) -> Result<(), String> {
+    shell(&webview)?;
+    use crate::timetable::{code, supported_site, upcoming::now_seconds};
+    if !cfg!(target_os = "macos") {
+        return Err("TIMETABLE_REMINDER_UNAVAILABLE".into());
+    }
+    supported_site(&app, &site_id, user_id)?;
+    let state = app.state::<AppState>();
+    let store = state.store.lock().map_err(|_| code::STORAGE)?;
+    store
+        .set_timetable_reminder(&site_id, user_id, &week_key, &uid, start_at, now_seconds())
+        .map_err(|error| {
+            match error {
+                md_store::PickError::Account => code::ACCOUNT_CHANGED,
+                md_store::PickError::Event => "TIMETABLE_REMINDER_SESSION_MISSING",
+                md_store::PickError::Passed => "TIMETABLE_REMINDER_PASSED",
+                md_store::PickError::Storage => code::STORAGE,
+            }
+            .into()
+        })
 }
 #[tauri::command]
 pub fn timetable_next_menu(

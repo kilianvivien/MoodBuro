@@ -186,8 +186,15 @@ pub fn rebuild(app: &AppHandle, language: md_store::Language) -> tauri::Result<(
         .item(&reload)
         .fullscreen_with_text(text("Enter Full Screen", "Activer le plein écran"))
         .build()?;
+    let next_session = MenuItemBuilder::with_id(
+        "show-next-session",
+        text("Show Next Session", "Afficher la prochaine séance"),
+    )
+    .accelerator("CmdOrCtrl+Shift+T")
+    .build(app)?;
     let go = SubmenuBuilder::new(app, text("Go", "Aller"))
         .item(&quick_open)
+        .item(&next_session)
         .separator()
         .item(&home)
         .item(&back)
@@ -222,7 +229,11 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         if crate::timetable::upcoming::handle_next_menu(app, id) {
             return;
         }
-        if id == "ctx:check" {
+        if id == "show-next-session" {
+            if let Err(error) = crate::timetable::upcoming::show_next(app) {
+                let _ = app.emit_to("shell", "shell://error", error);
+            }
+        } else if id == "ctx:check" {
             crate::notifications::check_now(app);
         } else if let Some(action) = id.strip_prefix("ctx:") {
             // A sidebar context-menu choice: the shell runs it through its own commands.

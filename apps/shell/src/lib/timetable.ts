@@ -41,6 +41,7 @@ export interface Session {
   tentative: boolean;
   links: string[];
   cancelled: boolean;
+  reminderOn?: boolean;
 }
 export interface QuestionSession {
   uid: string;
@@ -125,6 +126,7 @@ export interface UpcomingSession extends AssistantSessionCard {
 }
 export interface UpcomingSessions {
   hasSavedWeek: boolean;
+  coverage: [string, string][];
   sessions: UpcomingSession[];
 }
 export type TimetableSource =
@@ -462,6 +464,20 @@ export const timetable = {
     window.addEventListener("focus", refresh);
     return Promise.resolve(() => window.removeEventListener("focus", refresh));
   },
+  setReminder: (
+    siteId: string,
+    userId: number,
+    weekKey: string,
+    uid: string,
+    startAt: number | null,
+  ) =>
+    invoke<void>("timetable_reminder_set", {
+      siteId,
+      userId,
+      weekKey,
+      uid,
+      startAt,
+    }),
   upcoming: (
     siteId: string,
     userId: number,
@@ -476,6 +492,10 @@ export const timetable = {
     const week = demo && siteId === "demo-2" && userId === 2 ? demoSaved : null;
     return Promise.resolve({
       hasSavedWeek: !!week && week.weekStart <= through && week.weekEnd >= from,
+      coverage:
+        week && week.weekStart <= through && week.weekEnd >= from
+          ? [[week.weekStart, week.weekEnd]]
+          : [],
       sessions: week
         ? week.sessions
             .filter(

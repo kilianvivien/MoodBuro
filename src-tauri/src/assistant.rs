@@ -31,6 +31,8 @@ const MAX_ENTRIES: usize = 40;
 const MAX_ROUNDS: usize = 5;
 const MAX_SOURCES: usize = 8;
 const MAX_WRITES: usize = 3;
+const MAX_ASSIGNMENT_LOOKUPS: usize = 5;
+const MAX_ASSIGNMENT_COURSES: usize = 3;
 /// Files of one course described to the model; the rest are only counted.
 const MAX_FILES: usize = 150;
 /// Timetable sessions described to the model per call, and the widest range in days.
@@ -66,6 +68,8 @@ pub struct Source {
     /// the answer, from the saved week rather than the model's wording.
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<SessionCard>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assignment_status: Option<&'static str>,
 }
 /// What the assistant did or could not do; the shell words it from `code`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -541,6 +545,7 @@ fn file_source(id: i64, file: &FileRef) -> Source {
         course: Some(file.course),
         key: Some(file.key.clone()),
         session: None,
+        assignment_status: None,
     }
 }
 /// What the model is told about the listed files: names, sizes, saved state. No URL.
@@ -644,6 +649,12 @@ pub async fn send(app: &AppHandle, prompt: Prompt) -> Result<Vec<Entry>, String>
         kept: Vec::new(),
         sessions: Vec::new(),
         timetable: timetable.is_some(),
+        assignment_course: prompt
+            .context
+            .as_ref()
+            .and_then(|context| context.course_id),
+        assignment_lookups: 0,
+        assignment_courses: 0,
         opened: false,
         writes: 0,
     };
@@ -714,6 +725,7 @@ fn course_source(course: &md_store::Course) -> Source {
         course: None,
         key: None,
         session: None,
+        assignment_status: None,
     }
 }
 fn activity_source(activity: &md_store::Activity) -> Source {
@@ -726,8 +738,23 @@ fn activity_source(activity: &md_store::Activity) -> Source {
         course: None,
         key: None,
         session: None,
+        assignment_status: None,
     }
 }
+pub fn has_assignment_source(app: &AppHandle, site: &md_store::Site, module: i64) -> bool {
+    inner(app).ok().is_some_and(|state| {
+        state
+            .conversations
+            .get(&scope(Some(site)))
+            .is_some_and(|entries| {
+                entries
+                    .iter()
+                    .flat_map(|entry| &entry.sources)
+                    .any(|source| source.kind == "assignment" && source.id == module)
+            })
+    })
+}
+
 fn deadline_source(event: &md_store::Event) -> Source {
     Source {
         kind: "deadline",
@@ -738,6 +765,7 @@ fn deadline_source(event: &md_store::Event) -> Source {
         course: None,
         key: None,
         session: None,
+        assignment_status: None,
     }
 }
 fn courses(app: &AppHandle, site: &str) -> Result<Vec<md_store::Course>, String> {
@@ -854,7 +882,11 @@ fn messages(
                  When a tool reports stale data or a problem, say so. \
                  When you rely on an item, cite it right after the sentence using its marker \
                  exactly as given, for example [course:12], [activity:34], [deadline:5], \
-                 [notification:9] or [file:3]. Never invent identifiers or links.\n",
+                 [notification:9], [file:3] or [assignment:15]. Never invent identifiers or links. \
+                 For submission questions, use check_assignment_status. A deadline alone does not \
+                 prove a submission state. Say when Moodle could not verify the status, when its \
+                 service was unavailable, or when only part of the course was checked. Draft is \
+                 saved work awaiting submission. Never treat unknown as outstanding work.\n",
             );
             if let Some(today) = timetable {
                 system.push_str(&timetable_prompt(today));
@@ -910,6 +942,7 @@ fn cite(text: &str, pool: &[Source]) -> (String, Vec<Source>) {
                 "notification",
                 "file",
                 "session",
+                "assignment",
             ]
             .contains(&kind)
             .then_some((kind, id, end + 2))
@@ -1028,6 +1061,7 @@ fn timetable_session(id: i64, row: &md_store::StoredSession) -> (Value, Source) 
         course: None,
         key: Some(row.uid.clone()),
         session: Some(card),
+        assignment_status: None,
     };
     (value, source)
 }
@@ -1055,6 +1089,9 @@ struct Run<'a> {
     sessions: Vec<String>,
     /// The attached organisation has saved timetables the assistant may read.
     timetable: bool,
+    assignment_course: Option<i64>,
+    assignment_lookups: usize,
+    assignment_courses: usize,
     opened: bool,
     writes: usize,
 }
@@ -1070,7 +1107,10 @@ impl Run<'_> {
     ) -> Result<Finished, String> {
         let timetable = self.timetable;
         let definitions = with_tools.then(|| tools::definitions(timetable));
-        for _ in 0..MAX_ROUNDS {
+        for round in 0..MAX_ROUNDS {
+            if round > 0 && with_tools && !*cancel.borrow() {
+                self.site()?;
+            }
             let mut draft = String::new();
             let reply = {
                 let app = self.app;
@@ -1173,6 +1213,16 @@ impl Run<'_> {
             Call::FindActivities { query, course_id } => {
                 self.find_activities(&site, &query, course_id).await
             }
+            Call::AssignmentStatus {
+                course_id,
+                module_id,
+            } => {
+                tokio::select! {
+                    biased;
+                    () = cancelled(cancel) => return None,
+                    result = self.assignment_status(&site, course_id, module_id) => result,
+                }
+            }
             Call::ListDeadlines { days } => self.list_deadlines(&site, days).await,
             Call::ListNotifications { unread_only } => self.list_notifications(&site, unread_only),
             Call::ListCourseFiles { course_id } => self.list_files(&site, course_id).await,
@@ -1195,6 +1245,116 @@ impl Run<'_> {
         };
         Some(result.unwrap_or_else(|error| json!({ "error": error })))
     }
+    async fn assignment_status(
+        &mut self,
+        site: &md_store::Site,
+        course: i64,
+        module: Option<i64>,
+    ) -> Result<Value, String> {
+        if self
+            .assignment_course
+            .is_some_and(|attached| attached != course)
+        {
+            return Ok(json!({"result": "outside_attached_course"}));
+        }
+        if !courses(self.app, &site.id)?
+            .iter()
+            .any(|entry| entry.id == course)
+        {
+            return Ok(json!({"result": "unknown_course", "hint": "Call list_courses first."}));
+        }
+        if self.assignment_courses >= MAX_ASSIGNMENT_COURSES
+            || self.assignment_lookups >= MAX_ASSIGNMENT_LOOKUPS
+        {
+            return Ok(json!({"result": "limit_reached"}));
+        }
+        self.assignment_courses += 1;
+        self.step("assignments");
+        let unavailable = || json!({"result": "service_unavailable"});
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(22);
+        let Ok((saved, client, token)) = library::session(self.app, &site.id) else {
+            self.site()?;
+            return Ok(unavailable());
+        };
+        if saved.user_id != site.user_id {
+            return Err(OTHER_ACCOUNT.into());
+        }
+        // A reconnect may replace credentials before it finishes updating the
+        // saved account. Check the token itself before reading any assignments.
+        let identity = tokio::time::timeout_at(deadline, client.site_info(&token)).await;
+        self.site()?;
+        let Ok(Ok(identity)) = identity else {
+            return Ok(unavailable());
+        };
+        if identity.userid != site.user_id {
+            return Err(OTHER_ACCOUNT.into());
+        }
+        let assignments =
+            tokio::time::timeout_at(deadline, client.assignments(&token, course)).await;
+        self.site()?;
+        let Ok(Ok(assignments)) = assignments else {
+            return Ok(unavailable());
+        };
+        let mut assignments: Vec<_> = assignments
+            .into_iter()
+            .filter(|item| item.id > 0 && item.cmid > 0 && module.is_none_or(|id| item.cmid == id))
+            .collect();
+        let checked_at = now();
+        assignments.sort_by_key(|item| match item.duedate {
+            due if due >= checked_at => (0, due, item.cmid),
+            due if due > 0 => (1, -due, item.cmid),
+            _ => (2, 0, item.cmid),
+        });
+        let mut modules = std::collections::HashSet::new();
+        assignments.retain(|assignment| modules.insert(assignment.cmid));
+        let remaining = MAX_ASSIGNMENT_LOOKUPS - self.assignment_lookups;
+        let more = assignments.len() > remaining;
+        let mut results = Vec::new();
+        let mut service_available = true;
+        for assignment in assignments.into_iter().take(remaining) {
+            self.site()?;
+            let status = if service_available {
+                self.assignment_lookups += 1;
+                let response = tokio::time::timeout_at(
+                    deadline,
+                    client.assignment_status(&token, assignment.id),
+                )
+                .await;
+                self.site()?;
+                match response {
+                    Ok(Ok(data)) => md_moodle::assignments::submission_state(&data, site.user_id),
+                    _ => {
+                        service_available = false;
+                        "service_unavailable"
+                    }
+                }
+            } else {
+                "service_unavailable"
+            };
+            self.offer(Source {
+                kind: "assignment",
+                id: assignment.cmid,
+                page: "assignment",
+                value: Some(assignment.cmid),
+                label: assignment.name.clone(),
+                course: Some(course),
+                key: None,
+                session: None,
+                assignment_status: Some(status),
+            });
+            results.push(json!({
+                "marker": format!("[assignment:{}]", assignment.cmid),
+                "name": assignment.name,
+                "status": status,
+            }));
+        }
+        Ok(json!({
+            "result": if results.is_empty() { "empty" } else if service_available { "ok" } else { "service_unavailable" },
+            "assignments": results,
+            "more_assignments": more,
+        }))
+    }
+
     async fn list_courses(&mut self, site: &md_store::Site) -> Result<Value, String> {
         self.step("courses");
         let mut problem = None;
@@ -1377,6 +1537,7 @@ impl Run<'_> {
                 course: None,
                 key: None,
                 session: None,
+                assignment_status: None,
             });
         }
         Ok(json!({
@@ -1792,6 +1953,7 @@ mod tests {
             course: None,
             key: None,
             session: None,
+            assignment_status: None,
         }
     }
     #[test]

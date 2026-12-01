@@ -1,6 +1,12 @@
 //! Local reminders only while the process runs; no scheduled OS delivery while quit.
 use crate::AppState;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicU8, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_notification::NotificationExt;
 #[derive(Default)]
@@ -88,16 +94,53 @@ pub fn pick(
     changed(app);
     Ok(())
 }
+const AWAKE: u8 = 0;
+const SLEEPING: u8 = 1;
+const WOKE: u8 = 2;
+
+#[cfg(target_os = "macos")]
+fn observe_power(power: &Arc<AtomicU8>) {
+    use objc2_app_kit::{
+        NSWorkspace, NSWorkspaceDidWakeNotification, NSWorkspaceWillSleepNotification,
+    };
+    let center = NSWorkspace::sharedWorkspace().notificationCenter();
+    // The workspace center retains these observers for the lifetime of the app.
+    // The blocks are safe on the posting thread: they only update an atomic.
+    unsafe {
+        for (notice, next) in [
+            (NSWorkspaceWillSleepNotification, SLEEPING),
+            (NSWorkspaceDidWakeNotification, WOKE),
+        ] {
+            let power = power.clone();
+            let block = block2::RcBlock::new(move |_| power.store(next, Ordering::Release));
+            let _ =
+                center.addObserverForName_object_queue_usingBlock(Some(notice), None, None, &block);
+        }
+    }
+}
+
 pub fn install(app: &AppHandle) {
     app.manage(Signals::default());
+    let power = Arc::new(AtomicU8::new(AWAKE));
+    #[cfg(target_os = "macos")]
+    observe_power(&power);
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut last = now();
         let mut fresh_after = last;
+        let mut tick = std::time::Instant::now();
         loop {
             tokio::time::sleep(Duration::from_secs(15)).await;
+            let previous_power = power
+                .compare_exchange(WOKE, AWAKE, Ordering::AcqRel, Ordering::Acquire)
+                .unwrap_or_else(|current| current);
+            if previous_power == SLEEPING {
+                continue;
+            }
             let current = now();
-            if current < last || current.saturating_sub(last) > 60 {
+            let elapsed = tick.elapsed().as_secs();
+            tick = std::time::Instant::now();
+            if previous_power == WOKE || clock_gap(last, current, elapsed) {
                 // Wake or clock jump: discard missed reminders and require a new snapshot.
                 fresh_after = current;
                 last = current;
@@ -150,22 +193,30 @@ pub fn install(app: &AppHandle) {
         }
     });
 }
+fn clock_gap(last: i64, current: i64, elapsed: u64) -> bool {
+    let wall = current.saturating_sub(last);
+    !(0..=60).contains(&wall) || (wall as u64).abs_diff(elapsed) > 5
+}
+
 fn deliver(app: &AppHandle, last: i64, now: i64, fresh_after: i64) {
     let state = app.state::<AppState>();
     // Keep account/prefs stable through claim and native notification attempts.
     let Ok(store) = state.store.lock() else {
         return;
     };
-    let Ok(mut items) = store.claim_reminders(last, now, fresh_after) else {
-        return;
-    };
+    let mut items = store
+        .claim_reminders(last, now, fresh_after)
+        .unwrap_or_default();
     // After the organisation-wide claim, so a deadline both cover is announced once.
     items.extend(
         store
             .claim_reminder_picks(last, now, fresh_after)
             .unwrap_or_default(),
     );
-    if items.is_empty() {
+    let sessions = store
+        .claim_timetable_reminders(last, now)
+        .unwrap_or_default();
+    if items.is_empty() && sessions.is_empty() {
         return;
     }
     let french = crate::menus::is_french(store.settings().unwrap_or_default().language);
@@ -210,6 +261,54 @@ fn deliver(app: &AppHandle, last: i64, now: i64, fresh_after: i64) {
             }
         }
     }
+    for item in sessions {
+        let Some(start) = item.session.start_at else {
+            continue;
+        };
+        let saved = crate::timetable::upcoming::SavedSession::read(&item.session);
+        let card = saved.card(&item.session);
+        let when = match (french, card.tentative) {
+            (false, false) => "Session starts in 1 hour",
+            (false, true) => "Tentative session starts in 1 hour",
+            (true, false) => "Séance dans 1 heure",
+            (true, true) => "Séance provisoire dans 1 heure",
+        };
+        let mut body = format!("{when} · {}", saved.title());
+        if let Some(room) = card.location {
+            body.push_str(" · ");
+            body.push_str(&room);
+        }
+        if app
+            .notification()
+            .builder()
+            .title(md_moodle::plain_text(&item.site_name, 100))
+            .body(body)
+            .extra("kind", "timetable")
+            .extra("siteId", item.site_id)
+            .extra("userId", item.user_id.to_string())
+            .extra("weekKey", item.week_key)
+            .extra("uid", item.session.uid)
+            .extra("start", start.to_string())
+            .show()
+            .is_err()
+        {
+            // As with deadline reminders, keep the claim to avoid a duplicate attempt.
+            eprintln!("Could not deliver a timetable reminder.");
+        }
+    }
     drop(store);
     changed(app);
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn polling_skips_sleep_and_wall_clock_gaps() {
+        use super::clock_gap;
+        assert!(!clock_gap(100, 115, 15));
+        assert!(!clock_gap(100, 116, 15));
+        assert!(clock_gap(100, 99, 15));
+        assert!(clock_gap(100, 161, 61));
+        assert!(clock_gap(100, 123, 15));
+    }
 }

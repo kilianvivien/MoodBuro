@@ -227,21 +227,35 @@ fn owned(tx: &rusqlite::Transaction<'_>, site: &str, user: i64) -> rusqlite::Res
     )
 }
 
+pub const TIMETABLE_REMINDER_SECONDS: i64 = 3600;
+
+pub struct DueTimetableReminder {
+    pub site_id: String,
+    pub user_id: i64,
+    pub site_name: String,
+    pub week_key: String,
+    pub session: StoredSession,
+}
+
 impl Store {
-    /// Does a saved week of this account overlap the inclusive ISO date range?
-    pub fn timetable_has_week_between(
+    /// Saved timetable date ranges overlapping an inclusive ISO date range.
+    pub fn timetable_coverage(
         &self,
         site: &str,
         user: i64,
         from: &str,
         to: &str,
-    ) -> rusqlite::Result<bool> {
-        self.0.query_row(
-            "SELECT EXISTS(SELECT 1 FROM timetable_weeks w JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
-             WHERE w.site_id=?1 AND w.user_id=?2 AND w.week_start<=?4 AND w.week_end>=?3)",
-            params![site, user, from, to],
-            |row| row.get(0),
-        )
+    ) -> rusqlite::Result<Vec<(String, String)>> {
+        let mut stmt = self.0.prepare(
+            "SELECT w.week_start,w.week_end FROM timetable_weeks w
+             JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
+             WHERE w.site_id=?1 AND w.user_id=?2 AND w.week_start<=?4 AND w.week_end>=?3
+             ORDER BY w.week_start,w.week_end",
+        )?;
+        let rows = stmt.query_map(params![site, user, from, to], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        rows.collect()
     }
 
     pub fn timetable_weeks(&self, site: &str, user: i64) -> rusqlite::Result<Vec<WeekSummary>> {
@@ -329,6 +343,129 @@ impl Store {
         rows.collect()
     }
 
+    pub fn timetable_reminder_uids(
+        &self,
+        site: &str,
+        user: i64,
+        week: &str,
+    ) -> rusqlite::Result<std::collections::HashSet<String>> {
+        let mut stmt = self.0.prepare(
+            "SELECT r.uid FROM timetable_reminders r JOIN sites s ON s.id=r.site_id AND s.user_id=r.user_id
+             WHERE r.site_id=?1 AND r.user_id=?2 AND r.week_key=?3 AND r.offset=?4",
+        )?;
+        let rows = stmt.query_map(params![site, user, week, TIMETABLE_REMINDER_SECONDS], |r| {
+            r.get(0)
+        })?;
+        rows.collect()
+    }
+
+    pub fn set_timetable_reminder(
+        &self,
+        site: &str,
+        user: i64,
+        week: &str,
+        uid: &str,
+        start: Option<i64>,
+        now: i64,
+    ) -> Result<(), super::PickError> {
+        use super::PickError;
+        let tx = self.0.unchecked_transaction()?;
+        if !owned(&tx, site, user)? {
+            return Err(PickError::Account);
+        }
+        let offset = TIMETABLE_REMINDER_SECONDS;
+        if let Some(start) = start {
+            let valid: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM timetable_events e
+                 JOIN timetable_weeks w ON w.site_id=e.site_id AND w.week_key=e.week_key
+                 WHERE e.site_id=?1 AND w.user_id=?2 AND e.week_key=?3 AND e.uid=?4
+                   AND e.cancelled=0 AND e.all_day=0 AND e.start_at=?5)",
+                params![site, user, week, uid, start],
+                |row| row.get(0),
+            )?;
+            if !valid {
+                return Err(PickError::Event);
+            }
+            if start.saturating_sub(offset) <= now {
+                return Err(PickError::Passed);
+            }
+            tx.execute(
+                "INSERT OR IGNORE INTO timetable_reminders VALUES (?1,?3,?4,?2,?5,?6)",
+                params![site, user, week, uid, offset, now],
+            )?;
+        } else {
+            tx.execute(
+                "DELETE FROM timetable_reminders WHERE site_id=?1 AND user_id=?2 AND week_key=?3 AND uid=?4 AND offset=?5",
+                params![site, user, week, uid, offset],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Claim against elapsed UTC time. Retain the claim if the native attempt fails.
+    pub fn claim_timetable_reminders(
+        &self,
+        last: i64,
+        now: i64,
+    ) -> rusqlite::Result<Vec<DueTimetableReminder>> {
+        let offset = TIMETABLE_REMINDER_SECONDS;
+        let tx = self.0.unchecked_transaction()?;
+        let due = {
+            let columns = SESSION_COLUMNS
+                .split(',')
+                .map(|c| format!("e.{c}"))
+                .collect::<Vec<_>>()
+                .join(",");
+            let mut stmt = tx.prepare(&format!(
+                "SELECT {columns},s.id,s.user_id,s.name,e.week_key FROM timetable_reminders r
+                 JOIN timetable_weeks w ON w.site_id=r.site_id AND w.week_key=r.week_key AND w.user_id=r.user_id
+                 JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
+                 JOIN timetable_events e ON e.site_id=w.site_id AND e.week_key=w.week_key AND e.uid=r.uid
+                 WHERE r.offset=?3 AND e.cancelled=0 AND e.all_day=0
+                   AND e.start_at>?1 AND e.start_at<=?2 AND e.start_at-r.offset>r.created_at
+                   AND NOT EXISTS (SELECT 1 FROM timetable_reminder_ledger l
+                       WHERE l.site_id=s.id AND l.user_id=s.user_id AND l.uid=e.uid AND l.start_at=e.start_at AND l.offset=r.offset)
+                 ORDER BY e.start_at,s.id,e.uid"
+            ))?;
+            let rows = stmt.query_map(
+                params![
+                    last.saturating_add(offset),
+                    now.saturating_add(offset),
+                    offset
+                ],
+                |r| {
+                    Ok(DueTimetableReminder {
+                        session: session_row(r)?,
+                        site_id: r.get(10)?,
+                        user_id: r.get(11)?,
+                        site_name: r.get(12)?,
+                        week_key: r.get(13)?,
+                    })
+                },
+            )?;
+            rows.collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        let mut claimed = Vec::new();
+        for row in due {
+            if tx.execute(
+                "INSERT OR IGNORE INTO timetable_reminder_ledger VALUES (?1,?2,?3,?4,?5)",
+                params![
+                    row.site_id,
+                    row.user_id,
+                    row.session.uid,
+                    row.session.start_at,
+                    offset
+                ],
+            )? == 1
+            {
+                claimed.push(row);
+            }
+        }
+        tx.commit()?;
+        Ok(claimed)
+    }
+
     /// Add or replace a whole week in one transaction. `expected` is the
     /// revision the preview was based on (`None` for a new week). Retrying
     /// the same `request` after success is a no-op returning the same revision.
@@ -366,9 +503,9 @@ impl Store {
         if current.as_ref().map(|(revision, ..)| *revision) != expected {
             return Err(CommitError::Conflict);
         }
-        let mut uids = std::collections::HashSet::new();
+        let mut by_uid = std::collections::HashMap::new();
         for session in sessions {
-            if !uids.insert(&session.uid) {
+            if by_uid.insert(session.uid.as_str(), session).is_some() {
                 return Err(CommitError::UidCollision);
             }
             let taken: bool = tx.query_row(
@@ -415,12 +552,38 @@ impl Store {
                 ],
             )?;
         }
-        // A cancelled session cannot remind; a moved one keeps its toggle and is
-        // rescheduled from its new start (the ledger is keyed by start).
-        tx.execute(
-            "DELETE FROM timetable_reminders WHERE site_id=?1 AND week_key=?2 AND uid IN (SELECT uid FROM timetable_events WHERE site_id=?1 AND week_key=?2 AND cancelled=1)",
-            params![week.site_id, week.week_key],
-        )?;
+        // A moved timed session keeps its opt-in if the new alert is still ahead.
+        // Leave unchanged opt-ins alone so an unrelated edit does not skip a due alert.
+        for previous in &old {
+            let current = by_uid.get(previous.uid.as_str()).copied();
+            if current.is_some_and(|session| {
+                !session.all_day
+                    && session
+                        .start_at
+                        .is_some_and(|start| start.saturating_sub(TIMETABLE_REMINDER_SECONDS) > now)
+            }) {
+                if current.and_then(|session| session.start_at) != previous.start_at {
+                    tx.execute(
+                        "UPDATE timetable_reminders SET created_at=?4 WHERE site_id=?1 AND week_key=?2 AND uid=?3",
+                        params![week.site_id, week.week_key, previous.uid, now],
+                    )?;
+                }
+            } else if current
+                .is_none_or(|session| session.all_day || session.start_at != previous.start_at)
+            {
+                tx.execute(
+                    "DELETE FROM timetable_reminders WHERE site_id=?1 AND week_key=?2 AND uid=?3",
+                    params![week.site_id, week.week_key, previous.uid],
+                )?;
+            }
+            if current.is_none() {
+                tx.execute(
+                    "DELETE FROM timetable_reminder_ledger WHERE site_id=?1 AND user_id=?2 AND uid=?3
+                     AND NOT EXISTS (SELECT 1 FROM timetable_events WHERE site_id=?1 AND uid=?3 AND cancelled=0)",
+                    params![week.site_id, week.user_id, previous.uid],
+                )?;
+            }
+        }
         tx.commit()?;
         Ok(Committed { revision, diff })
     }
@@ -436,6 +599,11 @@ impl Store {
         if !owned(&tx, site, user)? {
             return Err(CommitError::AccountChanged);
         }
+        tx.execute(
+            "DELETE FROM timetable_reminder_ledger WHERE site_id=?1 AND user_id=?2 AND uid IN
+             (SELECT uid FROM timetable_events WHERE site_id=?1 AND week_key=?3 AND cancelled=0)",
+            params![site, user, key],
+        )?;
         let count = tx.execute(
             "DELETE FROM timetable_weeks WHERE site_id=?1 AND user_id=?2 AND week_key=?3 AND revision=?4",
             params![site, user, key, expected],
@@ -600,6 +768,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PickError;
 
     fn site(store: &Store, user: i64) -> Site {
         let site = Site {
@@ -656,6 +825,151 @@ mod tests {
             .filter(|s| !s.cancelled)
             .map(|s| s.uid)
             .collect()
+    }
+
+    #[test]
+    fn session_reminders_are_opt_in_and_claimed_once_at_the_elapsed_offset() {
+        let db = Store::open(":memory:").unwrap();
+        site(&db, 7);
+        let mut untimed = session("all-day", 5_000, "All day");
+        untimed.all_day = true;
+        db.commit_timetable_week(
+            &week("k"),
+            &[session("a", 5_000, "Timed"), untimed],
+            None,
+            "r1",
+            1,
+        )
+        .unwrap();
+        assert!(db
+            .claim_timetable_reminders(1_399, 1_400)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            db.set_timetable_reminder("s", 8, "k", "a", Some(5_000), 1),
+            Err(PickError::Account)
+        );
+        assert_eq!(
+            db.set_timetable_reminder("s", 7, "k", "all-day", Some(5_000), 1),
+            Err(PickError::Event)
+        );
+        assert_eq!(
+            db.set_timetable_reminder("s", 7, "k", "a", Some(5_000), 1_400),
+            Err(PickError::Passed)
+        );
+        db.set_timetable_reminder("s", 7, "k", "a", Some(5_000), 1_399)
+            .unwrap();
+        assert_eq!(db.timetable_reminder_uids("s", 7, "k").unwrap().len(), 1);
+        assert!(db
+            .claim_timetable_reminders(1_400, 1_401)
+            .unwrap()
+            .is_empty());
+        let claimed = db.claim_timetable_reminders(1_399, 1_400).unwrap();
+        assert_eq!(claimed.len(), 1);
+        assert_eq!(
+            (
+                &claimed[0].week_key[..],
+                &claimed[0].session.uid[..],
+                claimed[0].user_id
+            ),
+            ("k", "a", 7)
+        );
+        assert!(db
+            .claim_timetable_reminders(1_399, 1_400)
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn session_reminders_follow_future_moves_and_cleanup() {
+        let db = Store::open(":memory:").unwrap();
+        site(&db, 7);
+        db.commit_timetable_week(
+            &week("k"),
+            &[session("a", 5_000, "Original")],
+            None,
+            "r1",
+            1,
+        )
+        .unwrap();
+        db.set_timetable_reminder("s", 7, "k", "a", Some(5_000), 10)
+            .unwrap();
+        db.commit_timetable_week(
+            &week("k"),
+            &[session("a", 6_000, "Moved")],
+            Some(1),
+            "r2",
+            100,
+        )
+        .unwrap();
+        assert_eq!(
+            db.set_timetable_reminder("s", 7, "k", "a", Some(5_000), 101),
+            Err(PickError::Event)
+        );
+        assert!(db
+            .claim_timetable_reminders(1_300, 1_400)
+            .unwrap()
+            .is_empty());
+        assert_eq!(db.claim_timetable_reminders(2_399, 2_400).unwrap().len(), 1);
+
+        db.commit_timetable_week(
+            &week("k"),
+            &[session("a", 8_000, "Again")],
+            Some(2),
+            "r3",
+            2_401,
+        )
+        .unwrap();
+        db.set_timetable_reminder("s", 7, "k", "a", None, 2_402)
+            .unwrap();
+        assert!(db
+            .claim_timetable_reminders(4_399, 4_400)
+            .unwrap()
+            .is_empty());
+        db.set_timetable_reminder("s", 7, "k", "a", Some(8_000), 2_403)
+            .unwrap();
+        db.commit_timetable_week(&week("k"), &[], Some(3), "r4", 2_404)
+            .unwrap();
+        assert!(db.timetable_reminder_uids("s", 7, "k").unwrap().is_empty());
+        assert!(db
+            .claim_timetable_reminders(4_399, 4_400)
+            .unwrap()
+            .is_empty());
+
+        db.commit_timetable_week(
+            &week("k"),
+            &[session("a", 8_000, "Back")],
+            Some(4),
+            "r5",
+            2_405,
+        )
+        .unwrap();
+        db.set_timetable_reminder("s", 7, "k", "a", Some(8_000), 2_406)
+            .unwrap();
+        db.remove_timetable_week("s", 7, "k", 5).unwrap();
+        assert!(db
+            .claim_timetable_reminders(4_399, 4_400)
+            .unwrap()
+            .is_empty());
+
+        db.commit_timetable_week(
+            &week("k"),
+            &[session("a", 8_000, "Back")],
+            None,
+            "r6",
+            2_407,
+        )
+        .unwrap();
+        db.set_timetable_reminder("s", 7, "k", "a", Some(8_000), 2_408)
+            .unwrap();
+        let mut replacement = db.sites().unwrap().remove(0);
+        replacement.user_id = 8;
+        db.update(&replacement).unwrap();
+        assert!(db
+            .claim_timetable_reminders(4_399, 4_400)
+            .unwrap()
+            .is_empty());
+        assert!(db.timetable_reminder_uids("s", 8, "k").unwrap().is_empty());
     }
 
     #[test]

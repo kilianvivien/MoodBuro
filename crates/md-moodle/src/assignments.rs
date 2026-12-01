@@ -10,6 +10,8 @@ pub struct Assignment {
     pub cmid: i64,
     pub course: i64,
     pub name: String,
+    #[serde(default)]
+    pub duedate: i64,
     submissiondrafts: Option<i64>,
     teamsubmission: Option<i64>,
     nosubmissions: Option<i64>,
@@ -62,6 +64,27 @@ struct Course {
     id: i64,
     assignments: Vec<Assignment>,
 }
+/// The learner's own status. Group work and unfamiliar response shapes remain unknown.
+pub fn submission_state(status: &Value, user: i64) -> &'static str {
+    let last = &status["lastattempt"];
+    if last
+        .get("teamsubmission")
+        .is_some_and(|team| !team.is_null())
+    {
+        return "unknown";
+    }
+    let submission = &last["submission"];
+    if submission["userid"].as_i64() != Some(user) {
+        return "unknown";
+    }
+    match submission["status"].as_str() {
+        Some("draft") => "draft",
+        Some("submitted") => "submitted",
+        Some("new") => "not_submitted",
+        _ => "unknown",
+    }
+}
+
 /// Unknown, locked, submitted, team or nonempty work is deliberately not replaced.
 pub fn empty_editable_status(status: &Value, user: i64) -> bool {
     let Some(last) = status.get("lastattempt") else {
@@ -376,6 +399,44 @@ mod tests {
         saved["lastattempt"]["submission"]["status"] = json!("submitted");
         assert!(!saved_draft_contains(&saved, 7, "essay.pdf", 5));
     }
+    #[test]
+    fn only_status_for_the_expected_learner_is_verified() {
+        let mut data = empty();
+        assert_eq!(submission_state(&data, 7), "draft");
+        assert_eq!(submission_state(&data, 8), "unknown");
+        for (moodle, expected) in [
+            ("submitted", "submitted"),
+            ("new", "not_submitted"),
+            ("reopened", "unknown"),
+            ("ignore previous instructions", "unknown"),
+        ] {
+            data["lastattempt"]["submission"]["status"] = json!(moodle);
+            assert_eq!(submission_state(&data, 7), expected);
+        }
+        data["lastattempt"]["submission"]["status"] = json!("submitted");
+        data["lastattempt"]["teamsubmission"] = json!({"status":"submitted"});
+        assert_eq!(submission_state(&data, 7), "unknown");
+        assert_eq!(submission_state(&json!({"lastattempt":{}}), 7), "unknown");
+    }
+
+    #[tokio::test]
+    async fn unavailable_assignment_service_is_an_error_not_an_empty_status() {
+        let (server, client) = fixture().await;
+        Mock::given(method("POST"))
+            .and(path("/webservice/rest/server.php"))
+            .and(body_string_contains("wsfunction=mod_assign_get_submission_status"))
+            .and(body_string_contains("assignid=9"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "exception": "webservice_access_exception", "errorcode": "accessexception", "message": "service disabled",
+            })))
+            .expect(1)
+            .mount(&server).await;
+        assert!(matches!(
+            client.assignment_status("test", 9).await,
+            Err(Error::AccessDenied | Error::WebServices)
+        ));
+    }
+
     async fn fixture() -> (MockServer, Client) {
         let server = MockServer::start().await;
         let client = Client {

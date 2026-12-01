@@ -99,6 +99,8 @@ export function SessionDetails({
   editable,
   busy,
   onChoices,
+  onReminder,
+  reminderBusy,
   onOpenLink,
   onClose,
 }: {
@@ -111,6 +113,8 @@ export function SessionDetails({
   choices: TimetableChoices;
   editable: boolean;
   busy: boolean;
+  onReminder?: (on: boolean) => void;
+  reminderBusy?: boolean;
   onChoices: (next: TimetableChoices) => void;
   onOpenLink?: (index: number) => void;
   onClose: () => void;
@@ -194,6 +198,23 @@ export function SessionDetails({
             </ul>,
           )}
       </dl>
+      {session && onReminder && (
+        <div className="session-choice">
+          <label>
+            <input
+              type="checkbox"
+              checked={Boolean(session.reminderOn)}
+              disabled={reminderBusy}
+              aria-describedby="session-reminder-help"
+              onChange={(event) => onReminder(event.target.checked)}
+            />
+            {s.reminder}
+          </label>
+          <p id="session-reminder-help" className="section-footnote">
+            {s.reminderHint}
+          </p>
+        </div>
+      )}
       {session && session.links.length > 0 && onOpenLink && (
         <div className="session-links">
           {session.links.map((label, index) => (

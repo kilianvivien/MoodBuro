@@ -35,12 +35,15 @@ import {
   SiteSelect,
   Skeleton,
 } from "../components/ui";
+import { AgendaBriefing } from "./AgendaBriefing";
 import { Timetable, type TimetableRequest } from "./Timetable";
 
 const VIEW_KEY = "moodburo.agenda.view";
-function savedAgendaView(): "list" | "week" {
+type AgendaMode = "list" | "week" | "briefing";
+function savedAgendaView(): AgendaMode {
   try {
-    return localStorage.getItem(VIEW_KEY) === "week" ? "week" : "list";
+    const saved = localStorage.getItem(VIEW_KEY);
+    return saved === "week" || saved === "briefing" ? saved : "list";
   } catch {
     return "list";
   }
@@ -287,17 +290,20 @@ export function agendaRange(
 export function Agenda({
   sites,
   calendarRequest = 0,
+  onCalendarRequestHandled,
   timetableSites = [],
   timetableRequest = null,
   onTimetableRequestHandled,
   onFindTimetable,
   onShowSession,
   onOpenDay,
+  onOpenEvent,
   onOpenPage,
   onSettings,
 }: {
   sites: Site[];
   calendarRequest?: number;
+  onCalendarRequestHandled?: (request: number) => void;
   /** Organisations with timetables (the INSP Moodle); empty hides Week. */
   timetableSites?: Site[];
   timetableRequest?: TimetableRequest | null;
@@ -305,18 +311,24 @@ export function Agenda({
   onFindTimetable?: (siteId: string) => void;
   onShowSession?: (session: SiteSession) => void;
   onOpenDay: (siteId: string, time: number) => void;
+  onOpenEvent?: (event: AgendaEvent) => void;
   /** Shows an organisation's calendar export page in Moodle. */
   onOpenPage?: (siteId: string) => void;
   onSettings: () => void;
 }) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<"list" | "week">(() =>
-    timetableRequest ? "week" : savedAgendaView(),
+  const [mode, setMode] = useState<AgendaMode>(() =>
+    timetableRequest ? "week" : calendarRequest ? "list" : savedAgendaView(),
   );
   useEffect(() => {
     if (timetableRequest) changeMode("week");
   }, [timetableRequest]);
-  const changeMode = (next: "list" | "week") => {
+  useEffect(() => {
+    if (!calendarRequest || timetableRequest) return;
+    if (mode === "list") onCalendarRequestHandled?.(calendarRequest);
+    else setMode("list");
+  }, [calendarRequest, timetableRequest, mode, onCalendarRequestHandled]);
+  const changeMode = (next: AgendaMode) => {
     setMode(next);
     try {
       localStorage.setItem(VIEW_KEY, next);
@@ -397,7 +409,7 @@ export function Agenda({
     shownSites.some((shown) => shown.id === site.id),
   );
   const upcoming = useUpcomingSessions(
-    showWeek || !range.valid ? [] : shownTimetables,
+    showWeek || mode === "briefing" || !range.valid ? [] : shownTimetables,
     31,
     range.valid ? { from, through, ...range } : undefined,
   );
@@ -422,17 +434,22 @@ export function Agenda({
       (range.end === null || event.timeStart < range.end),
   );
   const failures = sites.filter((site) => listing.errors[site.id]);
-  const switcher = timetableSites.length > 0 && (
-    <Segmented
-      name="agenda-view"
-      legend={t.timetable.viewLegend}
-      value={mode}
-      options={[
-        { value: "list", label: t.agenda.title },
-        { value: "week", label: t.timetable.tab },
-      ]}
-      onChange={changeMode}
-    />
+  const switcher = (
+    <div className="agenda-view-switcher">
+      <Segmented
+        name="agenda-view"
+        legend={t.timetable.viewLegend}
+        value={mode === "week" && !showWeek ? "list" : mode}
+        options={[
+          { value: "list", label: t.agenda.title },
+          { value: "briefing", label: t.agenda.briefing.tab },
+          ...(timetableSites.length
+            ? [{ value: "week" as const, label: t.timetable.tab }]
+            : []),
+        ]}
+        onChange={changeMode}
+      />
+    </div>
   );
   if (showWeek)
     return (
@@ -443,6 +460,41 @@ export function Agenda({
           request={timetableRequest}
           onRequestHandled={onTimetableRequestHandled}
           onFindInMoodle={(id) => onFindTimetable?.(id)}
+        />
+      </div>
+    );
+  if (mode === "briefing")
+    return (
+      <div className="page">
+        <PageHeader title={t.agenda.briefing.tab}>
+          {switcher}
+          <RefreshControl
+            sites={shownSites}
+            refreshed={listing.refreshed}
+            busy={listing.refreshing.length > 0}
+            onRefresh={() =>
+              void listing.refresh(shownSites.map(({ id }) => id))
+            }
+          />
+        </PageHeader>
+        <div className="filter-bar">
+          <SiteSelect sites={sites} value={siteId} onChange={setSiteId} />
+        </div>
+        {(listing.loadError ||
+          failures.some((site) => shownSites.includes(site))) && (
+          <Notice tone="error">{t.agenda.briefing.refreshFailed}</Notice>
+        )}
+        <AgendaBriefing
+          sites={shownSites}
+          timetableSites={shownTimetables}
+          events={listing.items.filter((event) =>
+            shownSites.some(({ id }) => id === event.siteId),
+          )}
+          refreshed={listing.refreshed}
+          onOpenEvent={
+            onOpenEvent ?? ((event) => onOpenDay(event.siteId, event.timeStart))
+          }
+          onShowSession={onShowSession}
         />
       </div>
     );

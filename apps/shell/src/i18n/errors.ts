@@ -455,6 +455,10 @@ export function describeError(
   context: ErrorContext = "general",
 ): DescribedError {
   const original = raw.trim();
+  const timetable = (
+    catalogues[locale].timetable.errors as Record<string, string>
+  )[original];
+  if (timetable) return { text: timetable, detail: null };
   if (locale === "en")
     return { text: original || catalogues.en.errors[context], detail: null };
   const translated = lookup.get(normalize(original));
