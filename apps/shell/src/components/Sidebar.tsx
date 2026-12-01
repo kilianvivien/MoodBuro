@@ -1,4 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from "react";
+import { useEffect, useRef } from "react";
 import {
   Bell,
   BookOpen,
@@ -83,6 +84,11 @@ export function Sidebar({
   onSettings: () => void;
 }) {
   const { t } = useI18n();
+  const activeSiteButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (view === "site")
+      activeSiteButton.current?.scrollIntoView({ block: "nearest" });
+  }, [active, view]);
   const total = unread.reduce((sum, status) => sum + status.unread, 0);
   const menu = (target: SidebarTarget) => (event: MouseEvent<HTMLElement>) => {
     if (!onMenu) return;
@@ -126,107 +132,112 @@ export function Sidebar({
           })}
         </ul>
       )}
-      <ul
-        className="site-list"
-        role="list"
-        aria-label={t.sidebar.organisations}
-      >
-        {sites.map((site) => {
-          const status = unread.find((item) => item.siteId === site.id);
-          const stateLabel = status
-            ? t.sidebar.connection[status.connection]
-            : "";
-          const unreadLabel = status?.unread
-            ? t.sidebar.unread(status.unread)
-            : "";
-          const label = [site.name, stateLabel, unreadLabel]
-            .filter(Boolean)
-            .join(" — ");
-          const current = view === "site" && site.id === active;
-          return (
-            <li key={site.id}>
-              <button
-                data-sidebar-item
-                className="sidebar-item site-avatar"
-                title={`${label}\n${displayHost(site.wwwroot)}`}
-                aria-label={label}
-                aria-current={current ? "page" : undefined}
-                onClick={() => onSite(site.id)}
-                onContextMenu={menu({ kind: "site", id: site.id })}
-              >
-                <span aria-hidden="true">
-                  {site.shortLabel || initials(site.name)}
-                </span>
-                {status &&
-                  (status.unread > 0 ||
-                    ["reauth", "offline", "error"].includes(
-                      status.connection,
-                    )) && (
-                    <span
-                      key={`${status.connection}:${status.unread}`}
-                      className="site-status"
-                      data-warning={status.connection !== "online" || undefined}
-                      aria-hidden="true"
-                    >
-                      {["reauth", "error"].includes(status.connection)
-                        ? "!"
-                        : status.connection === "offline"
-                          ? "−"
-                          : status.unread > 99
-                            ? "99+"
-                            : status.unread}
-                    </span>
-                  )}
-              </button>
-            </li>
-          );
-        })}
-        <li>
-          <button
-            data-sidebar-item
-            className="sidebar-item add-site"
-            title={`${t.sidebar.add} (⌘N)`}
-            aria-label={t.sidebar.add}
-            aria-current={view === "onboarding" ? "page" : undefined}
-            onClick={onAdd}
-            onContextMenu={menu({ kind: "add" })}
-          >
-            <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
-          </button>
-        </li>
-      </ul>
-      {bookmarks.length > 0 && (
-        <ul className="bookmark-sidebar" aria-label={t.bookmarks.title}>
-          {bookmarks.slice(0, 5).map((b) => (
-            <li key={b.id}>
-              <button
-                data-sidebar-item
-                className="sidebar-item"
-                title={[b.name, sites.find((s) => s.id === b.siteId)?.name]
-                  .filter(Boolean)
-                  .join(" — ")}
-                aria-label={b.name}
-                onClick={() => onBookmark?.(b)}
-                onContextMenu={menu({ kind: "bookmark", id: b.id })}
-              >
-                <BookmarkIcon name={b.icon} />
-              </button>
-            </li>
-          ))}
+      <div className="sidebar-scroll">
+        <ul
+          className="site-list"
+          role="list"
+          aria-label={t.sidebar.organisations}
+        >
+          {sites.map((site) => {
+            const status = unread.find((item) => item.siteId === site.id);
+            const stateLabel = status
+              ? t.sidebar.connection[status.connection]
+              : "";
+            const unreadLabel = status?.unread
+              ? t.sidebar.unread(status.unread)
+              : "";
+            const label = [site.name, stateLabel, unreadLabel]
+              .filter(Boolean)
+              .join(" — ");
+            const current = view === "site" && site.id === active;
+            return (
+              <li key={site.id}>
+                <button
+                  ref={current ? activeSiteButton : undefined}
+                  data-sidebar-item
+                  className="sidebar-item site-avatar"
+                  title={`${label}\n${displayHost(site.wwwroot)}`}
+                  aria-label={label}
+                  aria-current={current ? "page" : undefined}
+                  onClick={() => onSite(site.id)}
+                  onContextMenu={menu({ kind: "site", id: site.id })}
+                >
+                  <span aria-hidden="true">
+                    {site.shortLabel || initials(site.name)}
+                  </span>
+                  {status &&
+                    (status.unread > 0 ||
+                      ["reauth", "offline", "error"].includes(
+                        status.connection,
+                      )) && (
+                      <span
+                        key={`${status.connection}:${status.unread}`}
+                        className="site-status"
+                        data-warning={
+                          status.connection !== "online" || undefined
+                        }
+                        aria-hidden="true"
+                      >
+                        {["reauth", "error"].includes(status.connection)
+                          ? "!"
+                          : status.connection === "offline"
+                            ? "−"
+                            : status.unread > 99
+                              ? "99+"
+                              : status.unread}
+                      </span>
+                    )}
+                </button>
+              </li>
+            );
+          })}
           <li>
             <button
               data-sidebar-item
-              className="sidebar-item"
-              title={t.bookmarks.more}
-              aria-label={t.bookmarks.more}
-              aria-haspopup="menu"
-              onClick={onBookmarkMenu}
+              className="sidebar-item add-site"
+              title={`${t.sidebar.add} (⌘N)`}
+              aria-label={t.sidebar.add}
+              aria-current={view === "onboarding" ? "page" : undefined}
+              onClick={onAdd}
+              onContextMenu={menu({ kind: "add" })}
             >
-              <Ellipsis size={18} strokeWidth={1.75} aria-hidden="true" />
+              <Plus size={18} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </li>
         </ul>
-      )}
+        {bookmarks.length > 0 && (
+          <ul className="bookmark-sidebar" aria-label={t.bookmarks.title}>
+            {bookmarks.slice(0, 5).map((b) => (
+              <li key={b.id}>
+                <button
+                  data-sidebar-item
+                  className="sidebar-item"
+                  title={[b.name, sites.find((s) => s.id === b.siteId)?.name]
+                    .filter(Boolean)
+                    .join(" — ")}
+                  aria-label={b.name}
+                  onClick={() => onBookmark?.(b)}
+                  onContextMenu={menu({ kind: "bookmark", id: b.id })}
+                >
+                  <BookmarkIcon name={b.icon} />
+                </button>
+              </li>
+            ))}
+            <li>
+              <button
+                data-sidebar-item
+                className="sidebar-item"
+                title={t.bookmarks.more}
+                aria-label={t.bookmarks.more}
+                aria-haspopup="menu"
+                onClick={onBookmarkMenu}
+              >
+                <Ellipsis size={18} strokeWidth={1.75} aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+        )}
+      </div>
       <button
         data-sidebar-item
         className="sidebar-item settings-button"

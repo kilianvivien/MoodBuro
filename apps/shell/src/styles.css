@@ -343,15 +343,20 @@ ol {
 .desktop .sidebar {
   top: var(--toolbar-height);
 }
+.sidebar-scroll {
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  scroll-padding-block: 4px;
+}
 .site-list {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-  padding: 2px 0 8px;
+  padding: 4px 0 8px;
   width: 100%;
 }
 .site-list > li,
@@ -3309,7 +3314,6 @@ div.assistant-text {
   display: flex;
   flex-direction: column;
   align-items: center;
-  flex-shrink: 0;
   gap: 2px;
   width: 100%;
   padding: 8px 0;
