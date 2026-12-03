@@ -88,6 +88,28 @@ fn overlaps(left: &BBox, right: &BBox) -> bool {
         && left[3].min(right[3]) - left[1].max(right[1]) > TOLERANCE
 }
 
+fn intersection(left: &BBox, right: &BBox) -> f64 {
+    area(&[left[0].max(right[0]), left[1].max(right[1]), left[2].min(right[2]), left[3].min(right[3])])
+}
+
+/// The cells that own `link`, among the cells it overlaps.
+///
+/// Word draws a link rectangle slightly wider than its text, and may let it
+/// cross the border into the next cell by a point or two (7–11 December 2026,
+/// 16–20 November 2026). Only the cells that hold most of the rectangle own
+/// it: a sliver in a merged neighbour would otherwise attach the link to every
+/// session that neighbour spans.
+fn link_owners(link: &BBox, cells: &[BBox]) -> Vec<usize> {
+    let shares: Vec<(usize, f64)> = cells
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| overlaps(cell, link))
+        .map(|(index, cell)| (index, intersection(cell, link)))
+        .collect();
+    let best = shares.iter().map(|&(_, share)| share).fold(0.0, f64::max);
+    shares.into_iter().filter(|&(_, share)| share >= best / 2.0).map(|(index, _)| index).collect()
+}
+
 /// Python's `round(value, 2)`: correctly rounded, ties to even.
 fn round2(value: f64) -> f64 {
     format!("{value:.2}").parse().unwrap_or(value)
@@ -434,8 +456,10 @@ fn extract_page(raw: &RawPage) -> Result<Page, ExtractError> {
     let mut columns: BTreeMap<(u64, u64), Vec<usize>> = BTreeMap::new();
     let cell_boxes: Vec<BBox> = tables.iter().flat_map(|table| table.cells.iter().copied()).collect();
 
+    let boxes = normalise_boxes(&cell_boxes, &raw.chars, &fills, &rules);
+    let owners: Vec<Vec<usize>> = links.iter().map(|link| link_owners(&link.bbox, &boxes)).collect();
     let mut cells = Vec::new();
-    for bbox in normalise_boxes(&cell_boxes, &raw.chars, &fills, &rules) {
+    for (position, bbox) in boxes.into_iter().enumerate() {
         // Cells share column spans. Keep original character order and inclusive
         // centre boundaries, including merged cells and glyphs on an edge.
         let column = columns.entry((bbox[0].to_bits(), bbox[2].to_bits())).or_insert_with(|| {
@@ -453,7 +477,12 @@ fn extract_page(raw: &RawPage) -> Result<Page, ExtractError> {
             text: lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>().join("\n"),
             fill: fill_of(&bbox, &fills),
             underlined: is_underlined(&lines, &bbox, &underline_rules),
-            links: links.iter().filter(|link| overlaps(&bbox, &link.bbox)).cloned().collect(),
+            links: links
+                .iter()
+                .zip(&owners)
+                .filter(|(_, owners)| owners.contains(&position))
+                .map(|(link, _)| link.clone())
+                .collect(),
             lines,
         });
     }
@@ -501,6 +530,20 @@ mod tests {
             fontname: "Marianne-Regular".into(),
             color: Some([0.0; 3]),
         }
+    }
+
+    #[test]
+    fn a_link_crossing_a_border_belongs_to_the_cell_holding_it() {
+        let preparation = [595.3, 100.0, 714.7, 200.0];
+        let module = [714.7, 100.0, 836.4, 400.0];
+        let theme = [200.0, 100.0, 595.3, 200.0];
+        // A link line overshooting into the merged Module cell by 2 pt.
+        let link = [596.7, 150.0, 716.9, 161.0];
+        assert_eq!(link_owners(&link, &[theme, preparation, module]), vec![1]);
+        // A link straddling two cells evenly stays with both.
+        let even = [650.0, 150.0, 780.0, 161.0];
+        assert_eq!(link_owners(&even, &[theme, preparation, module]), vec![1, 2]);
+        assert!(link_owners(&[0.0, 0.0, 10.0, 10.0], &[theme]).is_empty());
     }
 
     #[test]

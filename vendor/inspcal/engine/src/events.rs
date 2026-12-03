@@ -55,6 +55,9 @@ static PAIRED_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?i)Grou
 static PAIRED_SUBGROUP_RE: LazyLock<Regex> =
     LazyLock::new(|| text::full(r"(?i)Groupes?\s+\d+[A-Z]\s*(?:&|et)\s*\d+[A-Z]"));
 /// `Groupe B3`: a numbered group within a demi-promo (from 9 November 2026).
+/// `Rôles Conseil de l'UE`: the students playing one side of a simulation
+/// (7–11 December 2026 coaching), each with its own room and coaches.
+static ROLE_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?is)R[ôo]les?\s+\S.*"));
 static HALF_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?i)Groupe\s*[A-Z]\s*\d+"));
 /// `1/2 Promo A - Groupe 1`: the same, spelt out (16 November 2026).
 static HALF_NUMBERED_GROUP_RE: LazyLock<Regex> =
@@ -265,6 +268,8 @@ pub fn parse_speakers<'a>(lines: impl IntoIterator<Item = &'a str>) -> Vec<Strin
         }
         let continues = match entries.last() {
             None => false,
+            // `Modération :` introduces the name on the next line.
+            Some(last) if last.ends_with(':') => true,
             Some(_) if is_surname_fragment(&line) => true,
             Some(_) if SPEAKER_TITLE_RE.is_match(&line) => false,
             Some(last) => !looks_complete(last),
@@ -745,6 +750,7 @@ fn group_details(anchor: &Anchor) -> Vec<Map<String, Value>> {
             &*PAIRED_SUBGROUP_RE,
             &*HALF_GROUP_RE,
             &*HALF_NUMBERED_GROUP_RE,
+            &*ROLE_GROUP_RE,
         ]
         .iter()
         .any(|pattern| pattern.is_match(&label))
@@ -1335,6 +1341,10 @@ mod tests {
             ["Mme Alice DURAND-MARTIN", "M. Paul LEROY", "Dr. Jean PETIT", "consultant", "Préfète Anne MOREAU"]
         );
         assert_eq!(parse_speakers(["Cabinet", "d'avocats", "Me X"]), ["Cabinet d'avocats", "Me X"]);
+        assert_eq!(
+            parse_speakers(["Mme Aude CHARRIER", "Modération :", "M. Paul LEROY"]),
+            ["Mme Aude CHARRIER", "Modération : M. Paul LEROY"]
+        );
         assert!(!SPEAKER_TITLE_RE.is_match("Monique LEROY") && !SPEAKER_TITLE_RE.is_match("Mmex"));
     }
 
