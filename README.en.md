@@ -13,6 +13,12 @@ The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 a
 
 MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
 
+## Fixes in 0.4.3
+
+- Moodle links in the timetable stay with their own session. In some weeks, a link could also appear, without a label, on every other session of the same module.
+- Speaker lines that end with a colon, such as “Modération :” or “Table ronde :”, now appear with the name that follows instead of as a separate speaker.
+- Role-play sessions that list each role on its own row now offer those roles under **Your group**. Choose yours to see the room and speakers for that role.
+
 ## Fixes in 0.4.2
 
 - Separators set the next timetable session apart in the macOS menu bar.

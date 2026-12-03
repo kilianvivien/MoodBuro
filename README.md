@@ -21,6 +21,12 @@ Le DMG universel contient les versions **Apple Silicon et Intel**, avec macOS 12
 
 MoodBuro utilise une **signature ad hoc et n’est pas notarié**. macOS peut demander d’autoriser sa première ouverture dans Réglages Système → Confidentialité et sécurité. Depuis la version 0.2.0, recherchez la mise à jour dans Réglages → Général. Pour une première installation ou depuis une version antérieure, installez le DMG manuellement.
 
+## Correctifs de la version 0.4.3
+
+- Les liens Moodle de l’emploi du temps restent rattachés à leur séance. Certaines semaines, un lien apparaissait aussi, sans intitulé, sur toutes les autres séances du même module.
+- Les intervenants annoncés par une ligne terminée par deux-points, comme « Modération : » ou « Table ronde : », apparaissent désormais avec le nom qui suit au lieu de former un intervenant à part.
+- Les jeux de rôle qui consacrent une ligne à chaque rôle proposent désormais ces rôles dans **Votre groupe**. Choisissez le vôtre pour afficher la salle et les intervenants de ce rôle.
+
 ## Correctifs de la version 0.4.2
 
 - Dans le menu de la barre des menus de macOS, des séparateurs isolent la prochaine séance de l’emploi du temps.

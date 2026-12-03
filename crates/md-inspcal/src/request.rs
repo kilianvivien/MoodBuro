@@ -642,4 +642,49 @@ mod tests {
         rotation["raw"]["rotation"] = json!("Ateliers du vendredi");
         assert_eq!(repeat_key(&rotation), None);
     }
+
+    #[test]
+    fn role_groups_are_offered_like_any_other_group_choice() {
+        let roles = [
+            ("Rôles Présidence", "A101"),
+            ("Rôles Délégation nord", "A102"),
+            ("Rôles Délégation sud", "A103"),
+        ];
+        let raw = json!({"status": 200, "body": {
+            "parsed": [],
+            "timetable": {"events": []},
+            "group_sessions": [{
+                "uid": "edt-sim-1",
+                "title": "Simulation de négociation",
+                "date": "2026-12-08",
+                "start": "09:00",
+                "end": "12:00",
+                "cohort_label": "Rôles",
+                "raw": {"choice_uid": "edt-sim-1", "group_details": roles
+                    .iter()
+                    .map(|(label, room)| json!({"label": label, "location": room, "start": "09:00", "end": "12:00", "speakers": "Coach"}))
+                    .collect::<Vec<_>>()},
+            }],
+        }});
+        let review = review_questions(&answer(&raw).unwrap());
+        let options = review["groups"][0]["options"].as_array().unwrap();
+        let offered: Vec<(&str, &str)> = options
+            .iter()
+            .map(|o| {
+                (
+                    o["label"].as_str().unwrap(),
+                    o["location"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(offered, roles);
+        assert_eq!(review["groups"][0]["uid"], "edt-sim-1");
+        assert!(review["groups"][0]["repeatKey"].is_string());
+        // A role label, apostrophe and accents included, is a valid answer.
+        let mut choices = Choices::default();
+        choices
+            .groups
+            .insert("edt-sim-1".into(), "Rôles Délégation de l'Ouest".into());
+        assert!(choices.validate().is_ok());
+    }
 }
