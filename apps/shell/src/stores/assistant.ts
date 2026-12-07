@@ -25,6 +25,7 @@ interface AssistantState extends AssistantStatus {
     provider?: AssistantProvider;
     model?: string;
     consent?: boolean;
+    webSearch?: boolean;
   }) => Promise<void>;
   /** Shows or hides the panel; Rust moves the Moodle view before this resolves. */
   setOpen: (open: boolean) => Promise<void>;
@@ -37,6 +38,7 @@ export const useAssistant = create<AssistantState>((set, get) => ({
   model: "",
   hasKey: false,
   consent: false,
+  webSearch: false,
   panel: { open: false, width: ASSISTANT_WIDTH.initial },
   loaded: false,
   error: null,

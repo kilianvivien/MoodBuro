@@ -314,3 +314,58 @@ it("clamps separator geometry including non-finite values", () => {
   expect(clampWidth(NaN)).toBe(340);
   expect(clampWidth(Infinity)).toBe(340);
 });
+
+describe("web search", () => {
+  const web: AssistantSource = {
+    kind: "web",
+    id: 1,
+    page: "web",
+    value: null,
+    label: "Student housing aid",
+    url: "https://example.org/housing",
+  };
+  const searched: AssistantEntry = {
+    role: "assistant",
+    text: "You may be eligible.",
+    context: null,
+    sources: [web],
+    notes: [
+      { code: "web", label: "student housing aid", age: null, stale: false },
+    ],
+  };
+  it("shows cited pages as browser chips and each query under the answer", () => {
+    const html = render({ entries: [searched] });
+    expect(html).toContain("Open in your browser: Student housing aid");
+    expect(html).toContain("Searched the web for “student housing aid”");
+    // The address itself is never part of the chip.
+    expect(html).not.toContain("https://example.org/housing");
+    const fr = render({ entries: [searched] }, "fr");
+    expect(fr).toContain("Ouvrir dans le navigateur");
+    expect(fr).toContain("Recherche sur le Web");
+  });
+  it("words empty, unavailable and rate-limited searches", () => {
+    const notes = (code: "web-empty" | "web-unavailable" | "web-limited") =>
+      render({
+        entries: [
+          {
+            ...searched,
+            sources: [],
+            notes: [{ code, label: "q", age: null, stale: false }],
+          },
+        ],
+      });
+    expect(notes("web-empty")).toContain("found no pages to cite");
+    expect(notes("web-unavailable")).toContain("Web search was unavailable");
+    expect(notes("web-limited")).toContain("rate limited");
+  });
+  it("says in an empty conversation that web search is on", () => {
+    expect(render({ webSearch: true })).toContain("Web search is on");
+    expect(render()).not.toContain("Web search is on");
+  });
+  it("hides web markers while the answer streams", () => {
+    expect(withoutMarkers("Public info [web:2]. More [we")).toBe(
+      "Public info. More",
+    );
+    expect(withoutMarkers("Due [assignment:4].")).toBe("Due.");
+  });
+});

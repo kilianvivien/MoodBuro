@@ -1102,9 +1102,10 @@ pub fn assistant_configure(
     provider: Option<String>,
     model: Option<String>,
     consent: Option<bool>,
+    web_search: Option<bool>,
 ) -> Result<crate::assistant::Status, String> {
     shell(&webview)?;
-    crate::assistant::configure(&app, provider, model, consent)
+    crate::assistant::configure(&app, provider, model, consent, web_search)
 }
 #[tauri::command]
 pub fn assistant_key_set(
@@ -1501,6 +1502,23 @@ pub fn assistant_key_help(
             crate::assistant::key_help_url(&provider, guide)?,
             None::<&str>,
         )
+        .map_err(|_| "Could not open the browser.".into())
+}
+
+/// Opens a web page in the default browser, but only one a web search cited in this
+/// account's conversation: the shell cannot open an arbitrary address through it.
+#[tauri::command]
+pub fn assistant_open_web(
+    webview: tauri::Webview,
+    app: AppHandle,
+    site_id: Option<String>,
+    user_id: Option<i64>,
+    url: String,
+) -> Result<(), String> {
+    shell(&webview)?;
+    let url = crate::assistant::web_page(&app, site_id.as_deref(), user_id, &url)?;
+    app.opener()
+        .open_url(url, None::<&str>)
         .map_err(|_| "Could not open the browser.".into())
 }
 

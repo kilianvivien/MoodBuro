@@ -11,6 +11,7 @@ const props: AssistantSettingsViewProps = {
   model: "old-unlisted-model",
   hasKey: true,
   consent: false,
+  webSearch: false,
   models: ["provider-model-a", "provider-model-b"],
   busy: false,
   checking: false,
@@ -24,10 +25,38 @@ const props: AssistantSettingsViewProps = {
   onModel: vi.fn(),
   onCheck: vi.fn(),
   onConsent: vi.fn(),
+  onWebSearch: vi.fn(),
   onClearAll: vi.fn(),
   onAsk: vi.fn(),
 };
 describe("assistant settings", () => {
+  it("offers web search with Mistral only, off by default", () => {
+    const albert = renderToStaticMarkup(
+      <I18nProvider locale="en">
+        <AssistantSettingsView {...props} webSearch />
+      </I18nProvider>,
+    );
+    expect(albert).toContain("Search the web");
+    expect(albert).toContain("Available with Mistral AI only.");
+    const albertSwitch = albert.match(
+      /<input[^>]*aria-label="Search the web"[^>]*>/,
+    )?.[0];
+    expect(albertSwitch).toContain('disabled=""');
+    expect(albertSwitch).not.toContain('checked=""');
+    const mistral = renderToStaticMarkup(
+      <I18nProvider locale="fr">
+        <AssistantSettingsView {...props} provider="mistral" webSearch />
+      </I18nProvider>,
+    );
+    expect(mistral).toContain("Rechercher sur le Web");
+    expect(mistral).toContain("sans votre conversation, votre contexte Moodle");
+    expect(mistral).not.toContain("Disponible uniquement avec Mistral AI.");
+    const mistralSwitch = mistral.match(
+      /<input[^>]*aria-label="Rechercher sur le Web"[^>]*>/,
+    )?.[0];
+    expect(mistralSwitch).toContain('checked=""');
+    expect(mistralSwitch).not.toContain('disabled=""');
+  });
   it("offers exactly the provider's model IDs and no free text model input", () => {
     const html = renderToStaticMarkup(
       <I18nProvider locale="en">

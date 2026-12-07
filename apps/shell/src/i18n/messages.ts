@@ -36,8 +36,6 @@ const en = {
     loading: "Loading…",
     refreshFailed: (site: string) =>
       `${site} could not be refreshed. The saved list is shown.`,
-    previewOnly:
-      "Browser preview with sample data. Connect an organisation in the desktop app to see your own.",
   },
   inbox: {
     title: "Notifications",
@@ -367,7 +365,6 @@ const en = {
     emptyTitle: "No timetable for this week",
     emptyHint: "In Moodle, right-click a timetable PDF › Open as Timetable.",
     findInMoodle: "Find a Timetable in Moodle",
-    fetching: "Fetching the timetable…",
     reading: "Reading the timetable…",
     add: "Add Week",
     update: "Update Week",
@@ -387,7 +384,6 @@ const en = {
       "The new timetable no longer matches some of your choices. Review them again.",
     review: (count: number) =>
       `${formatNumber("en", count)} ${plural("en", count) === "one" ? "choice" : "choices"} to review`,
-    reviewNext: "Review Next",
     diff: (moved: number, added: number, removed: number, changed: number) =>
       [
         moved && `${moved} moved`,
@@ -439,7 +435,6 @@ const en = {
               : `${count} Sessions`
         }`,
       excluded: "Not in your week",
-      include: "Include",
     },
     cohort: "Cohort",
     cohorts: {
@@ -458,7 +453,6 @@ const en = {
     synced: "Synced with Calendar",
     syncDone: (count: number) =>
       `${count} ${count === 1 ? "session" : "sessions"} in Calendar › Emploi du temps. Saved weeks now stay in sync.`,
-    addToCalendar: "Add to Calendar…",
     exporting: "Exporting…",
     exported: (filename: string) =>
       `Saved in Moodle › Calendriers: ${filename}.`,
@@ -476,9 +470,7 @@ const en = {
       description:
         "Weekly timetable PDFs from your school’s Moodle, read on this Mac and saved in Agenda.",
       cohort: "Default cohort",
-      cohortHint: "Used for new weeks. Each saved week keeps its own choices.",
       prefix: "Exported event prefix",
-      prefixHint: "Added before each session title in exported calendars.",
       alarm: "Calendar alert",
       alarmHint:
         "Adds an alert to timed sessions in Apple Calendar and exported calendar files.",
@@ -854,6 +846,7 @@ const en = {
       timetable: "Checking your timetable…",
       open: "Opening in Moodle…",
       save: "Saving the file…",
+      web: "Searching the web…",
       confirm: "Waiting for your confirmation…",
     },
     contextLabel: "Moodle context",
@@ -868,6 +861,9 @@ const en = {
     moreSources: (count: number) => `${formatNumber("en", count)} more`,
     fewerSources: "Show fewer",
     openSource: (label: string) => `Open in Moodle: ${label}`,
+    openWeb: (label: string) => `Open in your browser: ${label}`,
+    webOn:
+      "Web search is on: when needed, a short public query is sent to Mistral AI’s web search and shown under the answer.",
     openFile: (label: string) =>
       `Show the copy saved on this Mac, or open in Moodle: ${label}`,
     sessionCards: "Timetable sessions",
@@ -941,6 +937,12 @@ const en = {
         `Moodle did not accept marking “${label}” as read.`,
       refused: "A requested action is not available and was skipped.",
       stopped: "Stopped before the answer was complete.",
+      web: (query: string) => `Searched the web for “${query}”`,
+      webEmpty: (query: string) =>
+        `The web search for “${query}” found no pages to cite.`,
+      webUnavailable: "Web search was unavailable, so it was skipped.",
+      webLimited:
+        "Web search is rate limited or its quota is used up, so it was skipped.",
     },
     settings: {
       title: "AI assistant",
@@ -973,6 +975,13 @@ const en = {
       keyHelpGuide: "Official guide",
       consentSummary: "Off by default. Only attached Moodle context is shared.",
       consentDetails: "What gets shared",
+      webSearch: "Search the web",
+      webSearchSummary:
+        "Off by default. Lets Mistral AI answers cite public web pages.",
+      webSearchAlbert: "Available with Mistral AI only.",
+      webSearchDetails: "How web search works",
+      webSearchHint:
+        "When an answer needs public information, the assistant writes a short search query. MoodBuro sends that query alone to Mistral AI’s web search, in a separate request without your conversation, Moodle context or keys, and shows each query under the answer. Mistral runs the search with its search partner, and web searches may be charged separately under your Mistral plan. Results are public pages: check them before relying on them.",
       saveKey: "Save Key",
       removeKey: "Remove Key…",
       removeKeyTitle: (provider: string) => `Remove the ${provider} key?`,
@@ -1050,8 +1059,6 @@ const fr: Messages = {
     loading: "Chargement…",
     refreshFailed: (site: string) =>
       `Impossible d’actualiser ${site}. La liste enregistrée est affichée.`,
-    previewOnly:
-      "Aperçu dans le navigateur avec des données d’exemple. Connectez une organisation dans l’app de bureau pour voir les vôtres.",
   },
   inbox: {
     title: "Notifications",
@@ -1400,7 +1407,6 @@ const fr: Messages = {
     emptyHint:
       "Dans Moodle, faites un clic droit sur un emploi du temps PDF et choisissez « Ouvrir comme emploi du temps ». Les semaines enregistrées restent ici, même hors ligne.",
     findInMoodle: "Trouver un emploi du temps dans Moodle",
-    fetching: "Récupération de l’emploi du temps…",
     reading: "Lecture de l’emploi du temps…",
     add: "Ajouter la semaine",
     update: "Mettre à jour la semaine",
@@ -1420,7 +1426,6 @@ const fr: Messages = {
       "Le nouvel emploi du temps ne correspond plus à certains de vos choix. Vérifiez-les à nouveau.",
     review: (count: number) =>
       `${formatNumber("fr", count)} ${plural("fr", count) === "one" ? "choix" : "choix"} à vérifier`,
-    reviewNext: "Vérifier le suivant",
     diff: (moved: number, added: number, removed: number, changed: number) =>
       [
         moved && `${moved} ${moved > 1 ? "déplacées" : "déplacée"}`,
@@ -1472,7 +1477,6 @@ const fr: Messages = {
               : `à ${count} séances`
         }`,
       excluded: "Hors de votre semaine",
-      include: "Inclure",
     },
     cohort: "Cohorte",
     cohorts: {
@@ -1491,7 +1495,6 @@ const fr: Messages = {
     synced: "Synchronisé avec Calendrier",
     syncDone: (count: number) =>
       `${count} ${count > 1 ? "séances" : "séance"} dans Calendrier › Emploi du temps. Les semaines enregistrées restent synchronisées.`,
-    addToCalendar: "Ajouter à Calendrier…",
     exporting: "Exportation…",
     exported: (filename: string) =>
       `Enregistré dans Moodle › Calendriers\u00a0: ${filename}.`,
@@ -1511,11 +1514,7 @@ const fr: Messages = {
       description:
         "Les emplois du temps PDF hebdomadaires du Moodle de votre école, lus sur ce Mac et enregistrés dans l’agenda.",
       cohort: "Cohorte par défaut",
-      cohortHint:
-        "Utilisée pour les nouvelles semaines. Chaque semaine enregistrée garde ses propres choix.",
       prefix: "Préfixe des évènements exportés",
-      prefixHint:
-        "Ajouté devant le titre de chaque séance dans les calendriers exportés.",
       alarm: "Alerte du calendrier",
       alarmHint:
         "Ajoute une alerte aux séances avec horaire dans Calendrier Apple et dans les fichiers exportés.",
@@ -1911,6 +1910,7 @@ const fr: Messages = {
       timetable: "Consultation de votre emploi du temps…",
       open: "Ouverture dans Moodle…",
       save: "Enregistrement du fichier…",
+      web: "Recherche sur le Web…",
       confirm: "En attente de votre confirmation…",
     },
     contextLabel: "Contexte Moodle",
@@ -1926,6 +1926,9 @@ const fr: Messages = {
     moreSources: (count: number) => `${formatNumber("fr", count)} de plus`,
     fewerSources: "Afficher moins",
     openSource: (label: string) => `Ouvrir dans Moodle\u00a0: ${label}`,
+    openWeb: (label: string) => `Ouvrir dans le navigateur\u00a0: ${label}`,
+    webOn:
+      "La recherche Web est activée\u00a0: si nécessaire, une courte requête publique est envoyée à la recherche Web de Mistral AI et affichée sous la réponse.",
     openFile: (label: string) =>
       `Afficher la copie enregistrée sur ce Mac, ou ouvrir dans Moodle\u00a0: ${label}`,
     sessionCards: "Séances de l’emploi du temps",
@@ -2007,6 +2010,14 @@ const fr: Messages = {
         `Moodle n’a pas accepté de marquer «\u00a0${label}\u00a0» comme lue.`,
       refused: "Une action demandée n’est pas disponible et a été ignorée.",
       stopped: "Arrêté avant la fin de la réponse.",
+      web: (query: string) =>
+        `Recherche sur le Web\u00a0: «\u00a0${query}\u00a0»`,
+      webEmpty: (query: string) =>
+        `La recherche Web «\u00a0${query}\u00a0» n’a trouvé aucune page à citer.`,
+      webUnavailable:
+        "La recherche Web n’était pas disponible et a été ignorée.",
+      webLimited:
+        "La recherche Web est limitée ou son quota est épuisé\u00a0; elle a été ignorée.",
     },
     settings: {
       title: "Assistant IA",
@@ -2040,6 +2051,13 @@ const fr: Messages = {
       consentSummary:
         "Désactivé par défaut. Seul le contexte Moodle joint est partagé.",
       consentDetails: "Données partagées",
+      webSearch: "Rechercher sur le Web",
+      webSearchSummary:
+        "Désactivé par défaut. Permet aux réponses de Mistral AI de citer des pages Web publiques.",
+      webSearchAlbert: "Disponible uniquement avec Mistral AI.",
+      webSearchDetails: "Fonctionnement de la recherche Web",
+      webSearchHint:
+        "Lorsqu’une réponse nécessite des informations publiques, l’assistant rédige une courte requête. MoodBuro envoie cette seule requête à la recherche Web de Mistral AI, dans une demande distincte sans votre conversation, votre contexte Moodle ni vos clés, et affiche chaque requête sous la réponse. Mistral effectue la recherche avec son partenaire de recherche, et les recherches Web peuvent être facturées séparément selon votre offre Mistral. Les résultats sont des pages publiques\u00a0: vérifiez-les avant de vous y fier.",
       saveKey: "Enregistrer la clé",
       removeKey: "Supprimer la clé…",
       removeKeyTitle: (provider: string) =>

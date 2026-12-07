@@ -1,4 +1,5 @@
-import appIcon from "../../../../assets/app-icon.png";
+// 88 pt at 2x, resized from assets/app-icon.png: the full icon is 227 KB.
+import appIcon from "../assets/app-icon-176.png";
 import { useState, type FormEvent } from "react";
 import {
   Bell,

@@ -179,11 +179,6 @@ pub struct AutologinKey {
 }
 
 /// Never expose a one-use login URL to the shell or an unrelated origin.
-pub fn autologin_target(base: &Url, login: &AutologinKey, user_id: i64) -> Result<Url, Error> {
-    let dashboard = base.join("my/").map_err(|_| Error::InvalidUrl)?;
-    autologin_target_to(base, login, user_id, &dashboard)
-}
-
 pub fn autologin_target_to(
     base: &Url,
     login: &AutologinKey,
@@ -1139,13 +1134,13 @@ mod contract_tests {
                 key: "test-key".into(),
                 autologinurl: target.into(),
             };
-            assert!(autologin_target(&base, &key, 42).is_err());
+            assert!(autologin_target_to(&base, &key, 42, &base.join("my/").unwrap()).is_err());
         }
         let key = AutologinKey {
             key: "test-key".into(),
             autologinurl: "https://example.org/campus/admin/tool/mobile/autologin.php".into(),
         };
-        let url = autologin_target(&base, &key, 42).unwrap();
+        let url = autologin_target_to(&base, &key, 42, &base.join("my/").unwrap()).unwrap();
         assert!(url
             .query_pairs()
             .any(|(k, v)| k == "urltogo" && v == "https://example.org/campus/my/"));

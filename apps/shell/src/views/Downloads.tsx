@@ -159,11 +159,13 @@ export function DownloadList({
                 <strong className="row-title" title={item.filename}>
                   {item.filename}
                 </strong>
-                <span className="row-subtitle">
-                  {[
+                {(() => {
+                  // The state comes before the course so a narrow row still
+                  // shows it; the whole line stays readable on hover.
+                  const details = [
                     sites.find((s) => s.id === item.siteId)?.name,
-                    item.courseName ?? t.downloads.unknownCourse,
                     t.downloads.states[item.state],
+                    item.courseName ?? t.downloads.unknownCourse,
                     item.bytes != null
                       ? t.offline.bytes(number.format(item.bytes))
                       : null,
@@ -173,8 +175,13 @@ export function DownloadList({
                     }),
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
-                </span>
+                    .join(" · ");
+                  return (
+                    <span className="row-subtitle" title={details}>
+                      {details}
+                    </span>
+                  );
+                })()}
                 {item.state === "downloading" && transfer && (
                   <>
                     <span className="row-subtitle" role="status">

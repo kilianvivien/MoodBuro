@@ -17,6 +17,7 @@ import {
   CircleAlert,
   File,
   FileText,
+  Globe,
   LoaderCircle,
   Paperclip,
   Sparkles,
@@ -37,6 +38,7 @@ import {
   type Course,
   type Site,
 } from "../ipc";
+import { useShallow } from "zustand/react/shallow";
 import { useAssistant } from "../stores/assistant";
 import {
   contextFrom,
@@ -62,6 +64,7 @@ const sourceIcons = {
   notification: Bell,
   file: File,
   session: CalendarDays,
+  web: Globe,
 } as const;
 /** Arrow keys move the separator by this many points. */
 const STEP = 16;
@@ -189,7 +192,9 @@ function Message({
               const action =
                 source.kind === "file"
                   ? t.assistant.openFile(source.label)
-                  : t.assistant.openSource(label);
+                  : source.kind === "web"
+                    ? t.assistant.openWeb(source.label)
+                    : t.assistant.openSource(label);
               return (
                 <li key={`${source.kind}:${source.id}`}>
                   <button
@@ -276,6 +281,8 @@ export interface AssistantViewProps {
   provider: AssistantProvider;
   hasKey: boolean;
   consent: boolean;
+  /** Public web search is on (Mistral only). */
+  webSearch?: boolean;
   courses: readonly Course[];
   entries: readonly AssistantEntry[];
   /** Text of the answer in progress. */
@@ -429,6 +436,9 @@ export function AssistantView(props: AssistantViewProps) {
                 <p className="empty-hint">
                   {t.assistant.emptyHint(providerNames[props.provider])}
                 </p>
+                {props.webSearch && (
+                  <p className="empty-hint">{t.assistant.webOn}</p>
+                )}
                 {props.suggestions && props.suggestions.length > 0 && (
                   <ul
                     className="assistant-suggestions"
@@ -619,7 +629,15 @@ function Conversation({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { provider, hasKey, consent } = useAssistant();
+  // Not the panel width: it changes every frame while the separator is dragged.
+  const { provider, hasKey, consent, webSearch } = useAssistant(
+    useShallow(({ provider, hasKey, consent, webSearch }) => ({
+      provider,
+      hasKey,
+      consent,
+      webSearch,
+    })),
+  );
   const siteId = site?.id ?? null;
   const userId = site?.userId ?? null;
   const [entries, setEntries] = useState<AssistantEntry[]>([]);
@@ -813,6 +831,7 @@ function Conversation({
       provider={provider}
       hasKey={hasKey}
       consent={consent}
+      webSearch={webSearch}
       courses={courses}
       entries={entries}
       draft={draft}
@@ -857,6 +876,14 @@ function Conversation({
       onAskClear={setClearing}
       onClear={() => void clear()}
       onSource={(source) => {
+        // A cited web page opens in the browser; Rust checks it was cited here.
+        if (source.kind === "web") {
+          if (source.url)
+            void ipc
+              .assistantOpenWeb(siteId, userId, source.url)
+              .catch((cause: unknown) => setError(message(cause)));
+          return;
+        }
         if (!siteId) return;
         // A timetable session opens its saved week in Agenda, on this Mac.
         if (source.session)

@@ -18,10 +18,10 @@ export const providers: readonly AssistantProvider[] = ["albert", "mistral"];
 export function withoutMarkers(text: string) {
   return text
     .replace(
-      / ?\[(?:course|activity|deadline|notification|file|session):\s*\d+\]/gu,
+      / ?\[(?:course|activity|deadline|notification|file|session|assignment|web):\s*\d+\]/gu,
       "",
     )
-    .replace(/ ?\[(?:c|a|d|n|f|s)[a-z]*(?::\s*\d*)?$/u, "");
+    .replace(/ ?\[(?:c|a|d|n|f|s|w)[a-z]*(?::\s*\d*)?$/u, "");
 }
 
 /** The context pop-up's value: nothing, the organisation, or one of its courses. */
@@ -101,5 +101,13 @@ export function noteText(
       return t.refused;
     case "stopped":
       return t.stopped;
+    case "web":
+      return t.web(label);
+    case "web-empty":
+      return t.webEmpty(label);
+    case "web-unavailable":
+      return t.webUnavailable;
+    case "web-limited":
+      return t.webLimited;
   }
 }
