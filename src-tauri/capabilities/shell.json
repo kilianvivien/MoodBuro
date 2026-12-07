@@ -40,6 +40,7 @@
     "allow-assistant-confirm",
     "allow-assistant-open-file",
     "allow-assistant-current-course",
+    "allow-assistant-open-web",
     "allow-reminders-picks",
     "allow-reminders-pick",
     "allow-assistant-clear",

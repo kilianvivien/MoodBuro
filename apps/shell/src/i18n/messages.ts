@@ -854,6 +854,7 @@ const en = {
       timetable: "Checking your timetable…",
       open: "Opening in Moodle…",
       save: "Saving the file…",
+      web: "Searching the web…",
       confirm: "Waiting for your confirmation…",
     },
     contextLabel: "Moodle context",
@@ -868,6 +869,9 @@ const en = {
     moreSources: (count: number) => `${formatNumber("en", count)} more`,
     fewerSources: "Show fewer",
     openSource: (label: string) => `Open in Moodle: ${label}`,
+    openWeb: (label: string) => `Open in your browser: ${label}`,
+    webOn:
+      "Web search is on: when needed, a short public query is sent to Mistral AI’s web search and shown under the answer.",
     openFile: (label: string) =>
       `Show the copy saved on this Mac, or open in Moodle: ${label}`,
     sessionCards: "Timetable sessions",
@@ -941,6 +945,12 @@ const en = {
         `Moodle did not accept marking “${label}” as read.`,
       refused: "A requested action is not available and was skipped.",
       stopped: "Stopped before the answer was complete.",
+      web: (query: string) => `Searched the web for “${query}”`,
+      webEmpty: (query: string) =>
+        `The web search for “${query}” found no pages to cite.`,
+      webUnavailable: "Web search was unavailable, so it was skipped.",
+      webLimited:
+        "Web search is rate limited or its quota is used up, so it was skipped.",
     },
     settings: {
       title: "AI assistant",
@@ -973,6 +983,13 @@ const en = {
       keyHelpGuide: "Official guide",
       consentSummary: "Off by default. Only attached Moodle context is shared.",
       consentDetails: "What gets shared",
+      webSearch: "Search the web",
+      webSearchSummary:
+        "Off by default. Lets Mistral AI answers cite public web pages.",
+      webSearchAlbert: "Available with Mistral AI only.",
+      webSearchDetails: "How web search works",
+      webSearchHint:
+        "When an answer needs public information, the assistant writes a short search query. MoodBuro sends that query alone to Mistral AI’s web search, in a separate request without your conversation, Moodle context or keys, and shows each query under the answer. Mistral runs the search with its search partner, and web searches may be charged separately under your Mistral plan. Results are public pages: check them before relying on them.",
       saveKey: "Save Key",
       removeKey: "Remove Key…",
       removeKeyTitle: (provider: string) => `Remove the ${provider} key?`,
@@ -1911,6 +1928,7 @@ const fr: Messages = {
       timetable: "Consultation de votre emploi du temps…",
       open: "Ouverture dans Moodle…",
       save: "Enregistrement du fichier…",
+      web: "Recherche sur le Web…",
       confirm: "En attente de votre confirmation…",
     },
     contextLabel: "Contexte Moodle",
@@ -1926,6 +1944,9 @@ const fr: Messages = {
     moreSources: (count: number) => `${formatNumber("fr", count)} de plus`,
     fewerSources: "Afficher moins",
     openSource: (label: string) => `Ouvrir dans Moodle\u00a0: ${label}`,
+    openWeb: (label: string) => `Ouvrir dans le navigateur\u00a0: ${label}`,
+    webOn:
+      "La recherche Web est activée\u00a0: si nécessaire, une courte requête publique est envoyée à la recherche Web de Mistral AI et affichée sous la réponse.",
     openFile: (label: string) =>
       `Afficher la copie enregistrée sur ce Mac, ou ouvrir dans Moodle\u00a0: ${label}`,
     sessionCards: "Séances de l’emploi du temps",
@@ -2007,6 +2028,14 @@ const fr: Messages = {
         `Moodle n’a pas accepté de marquer «\u00a0${label}\u00a0» comme lue.`,
       refused: "Une action demandée n’est pas disponible et a été ignorée.",
       stopped: "Arrêté avant la fin de la réponse.",
+      web: (query: string) =>
+        `Recherche sur le Web\u00a0: «\u00a0${query}\u00a0»`,
+      webEmpty: (query: string) =>
+        `La recherche Web «\u00a0${query}\u00a0» n’a trouvé aucune page à citer.`,
+      webUnavailable:
+        "La recherche Web n’était pas disponible et a été ignorée.",
+      webLimited:
+        "La recherche Web est limitée ou son quota est épuisé\u00a0; elle a été ignorée.",
     },
     settings: {
       title: "Assistant IA",
@@ -2040,6 +2069,13 @@ const fr: Messages = {
       consentSummary:
         "Désactivé par défaut. Seul le contexte Moodle joint est partagé.",
       consentDetails: "Données partagées",
+      webSearch: "Rechercher sur le Web",
+      webSearchSummary:
+        "Désactivé par défaut. Permet aux réponses de Mistral AI de citer des pages Web publiques.",
+      webSearchAlbert: "Disponible uniquement avec Mistral AI.",
+      webSearchDetails: "Fonctionnement de la recherche Web",
+      webSearchHint:
+        "Lorsqu’une réponse nécessite des informations publiques, l’assistant rédige une courte requête. MoodBuro envoie cette seule requête à la recherche Web de Mistral AI, dans une demande distincte sans votre conversation, votre contexte Moodle ni vos clés, et affiche chaque requête sous la réponse. Mistral effectue la recherche avec son partenaire de recherche, et les recherches Web peuvent être facturées séparément selon votre offre Mistral. Les résultats sont des pages publiques\u00a0: vérifiez-les avant de vous y fier.",
       saveKey: "Enregistrer la clé",
       removeKey: "Supprimer la clé…",
       removeKeyTitle: (provider: string) =>

@@ -39,6 +39,11 @@ pub enum Call {
         to: Option<String>,
     },
     Open(Target),
+    /// One public web search. Offered only when the user turned web search on, and
+    /// run as a separate provider request that carries nothing but this query.
+    SearchWeb {
+        query: String,
+    },
     // The actions below change something: each is confirmed by the user before it runs.
     MarkNotificationRead {
         id: i64,
@@ -140,6 +145,13 @@ struct Timetable {
     #[serde(default)]
     to: Option<String>,
 }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Search {
+    query: String,
+}
+/// Longest web search query, in characters.
+pub const MAX_QUERY: usize = 200;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SaveFile {
@@ -244,6 +256,23 @@ pub fn parse(name: &str, raw: &str) -> Result<Call, Error> {
                 from: day(range.from)?,
                 to: day(range.to)?,
             }
+        }
+        "search_web" => {
+            let search: Search = arguments(raw)?;
+            // One line of words: no control characters, no URL to fetch.
+            let query = search
+                .query
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
+            if query.is_empty()
+                || query.chars().count() > MAX_QUERY
+                || query.chars().any(char::is_control)
+                || query.contains("://")
+            {
+                return Err(Error::Arguments);
+            }
+            Call::SearchWeb { query }
         }
         "list_course_files" => Call::ListCourseFiles {
             course_id: positive(Some(arguments::<CourseFiles>(raw)?.course_id))?,
@@ -369,6 +398,17 @@ pub fn definitions(timetable: bool) -> Value {
     tools
 }
 
+/// The web search tool, offered separately from the Moodle tools: it is available
+/// with or without an attached organisation, but only when web search is on.
+pub fn web_definition() -> Value {
+    tool(
+        "search_web",
+        "Search the public web. Use it only for public, general knowledge the user asks about or that is missing from Moodle. The query is sent to a web search engine: write a short neutral query of public terms and never include names, personal details, Moodle content, course or organisation names, or anything else from this conversation that could identify the user.",
+        json!({"query": {"type": "string", "description": "A short public search query, at most 200 characters."}}),
+        &["query"],
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -491,6 +531,16 @@ mod tests {
             }
         );
         assert!(!range.is_write());
+        let search = parse("search_web", r#"{"query":"  CNIL   RGPD\tétudiants "}"#).unwrap();
+        assert_eq!(
+            search,
+            Call::SearchWeb {
+                query: "CNIL RGPD étudiants".into()
+            }
+        );
+        assert!(!search.is_write());
+        assert_eq!(web_definition()["function"]["name"], "search_web");
+        assert!(!definitions_names(true).contains(&"search_web".to_owned()));
     }
     fn definitions_names(timetable: bool) -> Vec<String> {
         definitions(timetable)
@@ -553,10 +603,18 @@ mod tests {
                 r#"{"week":"2026-11-16' OR 1=1"}"#,
             ),
             ("list_timetable_sessions", r#"["2026-11-16"]"#),
+            ("search_web", "{}"),
+            ("search_web", r#"{"query":"   "}"#),
+            ("search_web", r#"{"query":"a","site":"x"}"#),
+            ("search_web", r#"{"query":"read https://evil.example/x"}"#),
+            ("search_web", r#"{"query":"a\u0000b"}"#),
+            ("search_web", r#"{"query":["a"]}"#),
         ] {
             assert_eq!(parse(name, raw), Err(Error::Arguments), "{name} {raw}");
         }
         let long = format!(r#"{{"query":"{}"}}"#, "a".repeat(101));
         assert_eq!(parse("find_activities", &long), Err(Error::Arguments));
+        let long = format!(r#"{{"query":"{}"}}"#, "a".repeat(MAX_QUERY + 1));
+        assert_eq!(parse("search_web", &long), Err(Error::Arguments));
     }
 }

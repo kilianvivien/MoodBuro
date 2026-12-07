@@ -34,6 +34,7 @@ fn main() {
             "assistant_clear",
             "assistant_open_file",
             "assistant_current_course",
+            "assistant_open_web",
             "reminders_picks",
             "reminders_pick",
             "offline_resources",

@@ -24,6 +24,7 @@ export interface AssistantSettingsViewProps {
   model: string;
   hasKey: boolean;
   consent: boolean;
+  webSearch: boolean;
   /** Models the provider listed after a successful connection check. */
   models: readonly string[] | null;
   busy: boolean;
@@ -38,6 +39,7 @@ export interface AssistantSettingsViewProps {
   onModel: (model: string) => void;
   onCheck: () => void;
   onConsent: (consent: boolean) => void;
+  onWebSearch: (enabled: boolean) => void;
   onClearAll: () => void;
   onAsk: (asking: Asking) => void;
 }
@@ -245,6 +247,26 @@ export function AssistantSettingsView(props: AssistantSettingsViewProps) {
         </div>
         <div className="group-row">
           <div className="row-text">
+            <span className="row-title">{s.webSearch}</span>
+            <span className="row-subtitle">
+              {props.provider === "mistral"
+                ? s.webSearchSummary
+                : s.webSearchAlbert}
+            </span>
+            <details className="help-disclosure">
+              <summary>{s.webSearchDetails}</summary>
+              <p>{s.webSearchHint}</p>
+            </details>
+          </div>
+          <Switch
+            label={s.webSearch}
+            checked={props.provider === "mistral" && props.webSearch}
+            disabled={props.busy || props.provider !== "mistral"}
+            onChange={props.onWebSearch}
+          />
+        </div>
+        <div className="group-row">
+          <div className="row-text">
             <span className="row-title">{s.history}</span>
             <span className="row-subtitle">{s.historyHint}</span>
           </div>
@@ -361,6 +383,7 @@ export function AssistantSettings() {
       model={assistant.model}
       hasKey={assistant.hasKey}
       consent={assistant.consent}
+      webSearch={assistant.webSearch}
       models={models}
       busy={busy}
       checking={checking}
@@ -400,6 +423,9 @@ export function AssistantSettings() {
       }
       onCheck={() => setModelRevision((n) => n + 1)}
       onConsent={(consent) => void act(() => assistant.configure({ consent }))}
+      onWebSearch={(webSearch) =>
+        void act(() => assistant.configure({ webSearch }))
+      }
       onClearAll={() =>
         void act(async () => {
           await ipc.clearAssistant(null, null, true);

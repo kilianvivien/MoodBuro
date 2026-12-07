@@ -290,6 +290,8 @@ export interface AssistantStatus {
   hasKey: boolean;
   /** Moodle context may be sent to the current provider. */
   consent: boolean;
+  /** Public web search is on; only ever true with Mistral. */
+  webSearch: boolean;
   panel: AssistantPanelState;
 }
 /** A Moodle item an answer relied on; opened through `openPage`. */
@@ -301,9 +303,11 @@ export interface AssistantSource {
     | "notification"
     | "file"
     | "session"
-    | "assignment";
+    | "assignment"
+    | "web";
   id: number;
-  page: MoodlePage;
+  /** `web` for a public web page, which opens through `assistantOpenWeb`. */
+  page: MoodlePage | "web";
   value: number | null;
   label: string;
   /** A course file: its course and resource key, to find the copy saved on this Mac. */
@@ -314,6 +318,8 @@ export interface AssistantSource {
   session?: AssistantSessionCard;
   assignmentStatus?:
     "draft" | "submitted" | "not_submitted" | "unknown" | "service_unavailable";
+  /** A web search result: its address, opened only if Rust finds it cited. */
+  url?: string;
 }
 export interface AssistantSessionCard {
   /** `YYYY-MM-DD`, inclusive. */
@@ -349,7 +355,11 @@ export type AssistantNoteCode =
   | "declined"
   | "write-failed"
   | "refused"
-  | "stopped";
+  | "stopped"
+  | "web"
+  | "web-empty"
+  | "web-unavailable"
+  | "web-limited";
 /** What the assistant looked up or did; worded by the shell. */
 export interface AssistantNote {
   code: AssistantNoteCode;
@@ -391,6 +401,7 @@ export type AssistantStep =
   | "timetable"
   | "open"
   | "save"
+  | "web"
   | "confirm";
 /** An action the model asked for, described by Rust from this account's saved data. */
 export interface AssistantConfirmation {
@@ -642,6 +653,7 @@ let demoAssistant: AssistantStatus = {
   model: "DeepSeek-V4-Flash-0731",
   hasKey: demo,
   consent: false,
+  webSearch: false,
   panel: { open: false, width: ASSISTANT_WIDTH.initial },
 };
 const demoModels: Record<AssistantProvider, string[]> = {
@@ -854,6 +866,7 @@ export const ipc = {
     provider?: AssistantProvider;
     model?: string;
     consent?: boolean;
+    webSearch?: boolean;
   }): Promise<AssistantStatus> => {
     if (desktop)
       return invoke<AssistantStatus>("assistant_configure", { ...change });
@@ -869,11 +882,19 @@ export const ipc = {
         provider: change.provider,
         model: demoModels[change.provider][1],
         consent: false,
+        webSearch: false,
       };
+    if (change.webSearch && demoAssistant.provider !== "mistral")
+      return Promise.reject(
+        new Error("Web search is available with Mistral AI only."),
+      );
     demoAssistant = {
       ...demoAssistant,
       ...(change.model ? { model: change.model } : {}),
       ...(change.consent === undefined ? {} : { consent: change.consent }),
+      ...(change.webSearch === undefined
+        ? {}
+        : { webSearch: change.webSearch }),
     };
     return Promise.resolve({ ...demoAssistant });
   },
@@ -928,6 +949,17 @@ export const ipc = {
       panel: { open, width: assistantWidth(width) },
     };
     return Promise.resolve({ ...demoAssistant.panel });
+  },
+  /** Opens a cited web page in the browser; Rust refuses any other address. */
+  assistantOpenWeb: (
+    siteId: string | null,
+    userId: number | null,
+    url: string,
+  ): Promise<void> => {
+    if (desktop)
+      return invoke<void>("assistant_open_web", { siteId, userId, url });
+    window.open(url, "_blank", "noopener,noreferrer");
+    return Promise.resolve();
   },
   assistantHistory: (siteId: string | null, userId: number | null) =>
     desktop

@@ -305,6 +305,7 @@ pub fn run() {
             commands::assistant_key_set,
             commands::assistant_key_remove,
             commands::assistant_key_help,
+            commands::assistant_open_web,
             commands::assistant_models,
             commands::assistant_panel,
             commands::assistant_history,

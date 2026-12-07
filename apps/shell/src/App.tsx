@@ -894,9 +894,11 @@ export default function App() {
             closing={assistantClosing}
             onClosed={() => void closeAssistant()}
             timetable={!!site && timetableIds.includes(site.id)}
-            onOpenPage={(source, siteId) =>
-              void openPage(siteId, source.page, source.value ?? undefined)
-            }
+            onOpenPage={(source, siteId) => {
+              // Web pages open in the browser from the panel, never in Moodle.
+              if (source.page !== "web")
+                void openPage(siteId, source.page, source.value ?? undefined);
+            }}
             onTimetable={(siteId, date, uid) =>
               showTimetable(siteId, { show: { date, uid } })
             }
