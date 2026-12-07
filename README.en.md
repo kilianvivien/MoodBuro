@@ -13,6 +13,13 @@ The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 a
 
 MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
 
+## What’s new in 0.5.0
+
+- **Optional web search with Mistral AI.** Turn on **Search the web** in Settings › AI Assistant to let answers cite public web pages. MoodBuro sends only the search query, without your conversation, Moodle context or keys, and shows it under the answer. When Moodle context is attached, you approve each query first.
+- The Mistral AI assistant now uses Mistral’s Conversations API. Conversations still stay in memory on your Mac and are not stored by Mistral.
+- **Notification bursts.** MoodBuro now reads up to 100 new Moodle notifications between two checks instead of only the latest 20.
+- **Lighter startup.** Secondary views load on first use, and requests to each site share one connection pool. Narrow windows and the French interface are tidier.
+
 ## Fixes in 0.4.3
 
 - Moodle links in the timetable stay with their own session. In some weeks, a link could also appear, without a label, on every other session of the same module.
@@ -84,9 +91,9 @@ If a session disappeared from a week saved with 0.3.0, reopen its choices and sa
 | Downloads | Track transfers, search history, open files or reveal them in Finder, with organisation/course routing when the course is identified. |
 | Offline files | Select course files to keep on the Mac and refresh them manually, preserving local edits and previous versions. |
 | Document readers | View supported PDF and Office documents in native reader windows. |
-| Optional AI assistant | Use Albert API or Mistral AI with your own key, attach Moodle context explicitly, follow sources and confirm proposed actions. |
+| Optional AI assistant | Use Albert API or Mistral AI with your own key, attach Moodle context explicitly, follow sources and confirm proposed actions. With Mistral AI, optionally search the public web. |
 
-The assistant can find courses, activities, notifications, files and deadlines, as well as sessions from saved timetable weeks. Actions that change data or save a file require confirmation. Conversations stay in memory until quit.
+The assistant can find courses, activities, notifications, files and deadlines, as well as sessions from saved timetable weeks. Actions that change data or save a file require confirmation. With web search on, each query is shown under the answer, and is confirmed first when Moodle context is attached. Conversations stay in memory until quit.
 
 ## Useful shortcuts
 
@@ -143,7 +150,7 @@ GitHub runs CI automatically for pull requests. After pushing a commit directly 
 
 ## Compatibility and next steps
 
-The current distribution targets macOS. Full macOS-version, Intel runtime, SSO, native notification and accessibility qualification remains open, alongside Developer ID signing, notarization and installed update qualification. Windows and Linux remain later targets.
+The current distribution targets macOS. Full macOS-version, Intel runtime, SSO, native notification and accessibility qualification remains open, alongside installed update qualification. Developer ID signing and notarization are not planned. Windows and Linux remain later targets.
 
 The native PDF Save adapter uses a private WebKit callback and requires macOS compatibility qualification. MoodBuro is generic: no organisation is preconfigured. This project is independent of Moodle HQ.
 
@@ -163,4 +170,4 @@ Use MoodBuro’s **existing** updater key pair. The script reads `.env.updater.k
 3. Push the matching Git tag, then run `scripts/release.sh --upload`. GitHub CLI needs access to create releases and read the repository’s `MOODBURO_UPDATE_PUBLIC_KEY` variable. The script checks the remote tag and key and uploads the assets to a draft. Rerun this command to resume an interrupted upload.
 4. Run `scripts/release.sh --publish` to verify the uploaded assets, publish the draft and advance its update feed. You can also publish a stable draft in GitHub and select **Set as the latest release**. For beta releases, use the script so it also updates `beta-feed/beta.json`.
 
-Stable builds read `latest.json` from the latest public stable GitHub release. Tags ending in `-beta.N` stay on the separate beta feed. GitHub Actions still runs the project’s CI checks. Developer ID signing, notarization and installed Intel/Apple Silicon update qualification remain open.
+Stable builds read `latest.json` from the latest public stable GitHub release. Tags ending in `-beta.N` stay on the separate beta feed. GitHub Actions still runs the project’s CI checks. Installed Intel/Apple Silicon update qualification remains open.

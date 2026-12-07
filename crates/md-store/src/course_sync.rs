@@ -19,7 +19,7 @@ pub struct CourseSync {
 }
 impl Store {
     pub fn course_syncs(&self) -> rusqlite::Result<Vec<CourseSync>> {
-        let mut stmt = self.0.prepare("SELECT c.site_id,s.user_id,c.course_id,c.generation,c.interval,c.state,c.next_run,c.refreshed_at,c.failures,c.error FROM course_sync c JOIN sites s ON s.id=c.site_id ORDER BY c.next_run,c.site_id,c.course_id")?;
+        let mut stmt = self.0.prepare_cached("SELECT c.site_id,s.user_id,c.course_id,c.generation,c.interval,c.state,c.next_run,c.refreshed_at,c.failures,c.error FROM course_sync c JOIN sites s ON s.id=c.site_id ORDER BY c.next_run,c.site_id,c.course_id")?;
         let rows = stmt.query_map([], |r| {
             Ok(CourseSync {
                 site_id: r.get(0)?,
@@ -39,7 +39,7 @@ impl Store {
         })?;
         let mut jobs: Vec<CourseSync> = rows.collect::<rusqlite::Result<_>>()?;
         for job in &mut jobs {
-            let mut files = self.0.prepare("SELECT resource_key,pending,missing FROM sync_selection WHERE site_id=?1 AND course_id=?2 ORDER BY resource_key")?;
+            let mut files = self.0.prepare_cached("SELECT resource_key,pending,missing FROM sync_selection WHERE site_id=?1 AND course_id=?2 ORDER BY resource_key")?;
             for row in files.query_map(params![job.site_id, job.course_id], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
@@ -125,7 +125,7 @@ impl Store {
         if !self.sync_current(job)? {
             return Ok(vec![]);
         }
-        let mut stmt=self.0.prepare("SELECT resource_key FROM sync_selection WHERE site_id=?1 AND course_id=?2 AND pending=1 ORDER BY resource_key")?;
+        let mut stmt=self.0.prepare_cached("SELECT resource_key FROM sync_selection WHERE site_id=?1 AND course_id=?2 AND pending=1 ORDER BY resource_key")?;
         let rows = stmt
             .query_map(params![job.site_id, job.course_id], |r| r.get(0))?
             .collect();

@@ -667,7 +667,7 @@ pub async fn restore_site_for_user(
         let base = normalize_site(&site.wwwroot).map_err(|e| e.to_string())?;
         let token = md_secrets::get(id, Kind::Token)
             .map_err(|_| "Reconnect this organisation in Settings to restore its credentials.")?;
-        let client = Client::new(base.clone()).map_err(|e| e.to_string())?;
+        let client = Client::shared(base.clone()).map_err(|e| e.to_string())?;
         // Validate first; an invalid token must prompt re-auth rather than silently showing a login page.
         record(AuthEvent::SessionRestoring);
         let info = client.site_info(&token).await.map_err(|e| e.to_string())?;

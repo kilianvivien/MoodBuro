@@ -19,7 +19,7 @@ pub struct OfflineCopy {
 }
 impl Store {
     pub fn offline_copies(&self, site: &str, course: i64) -> rusqlite::Result<Vec<OfflineCopy>> {
-        let mut stmt = self.0.prepare("SELECT id,site_id,course_id,resource_key,module_id,filename,section_name,local_path,sha256,bytes,saved_at,COALESCE((SELECT refreshed_at FROM offline_refreshes WHERE copy_id=offline_copies.id),saved_at) FROM offline_copies WHERE site_id=?1 AND course_id=?2 ORDER BY saved_at DESC,rowid DESC LIMIT 2000")?;
+        let mut stmt = self.0.prepare_cached("SELECT id,site_id,course_id,resource_key,module_id,filename,section_name,local_path,sha256,bytes,saved_at,COALESCE((SELECT refreshed_at FROM offline_refreshes WHERE copy_id=offline_copies.id),saved_at) FROM offline_copies WHERE site_id=?1 AND course_id=?2 ORDER BY saved_at DESC,rowid DESC LIMIT 2000")?;
         let rows = stmt.query_map(params![site, course], |r| {
             Ok(OfflineCopy {
                 id: r.get(0)?,

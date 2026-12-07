@@ -1,4 +1,11 @@
-import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   desktop,
@@ -14,9 +21,6 @@ import {
 import { useSites } from "./stores/sites";
 import { useSettings } from "./stores/settings";
 import { useAssistant } from "./stores/assistant";
-import { AssistantPanel } from "./components/AssistantPanel";
-import { Reminders } from "./views/Reminders";
-import { AssistantSettings } from "./views/AssistantSettings";
 import { connection as reduce, idle } from "./lib/connection";
 import {
   isLocal,
@@ -27,29 +31,75 @@ import {
 import { BookmarksView } from "./components/Bookmarks";
 import { QuickOpen, type QuickTarget } from "./components/QuickOpen";
 import { Inbox } from "./views/Inbox";
-import { Courses } from "./views/Courses";
-import { Agenda } from "./views/Agenda";
 import type { TimetableRequest, TimetableTarget } from "./views/Timetable";
 import {
   timetable,
   type TimetableSource,
   type TimetableStatus,
 } from "./lib/timetable";
-import { TimetableSettings } from "./views/TimetableSettings";
 import { NextSession } from "./components/NextSession";
 import { Toolbar } from "./components/Toolbar";
-import { Uploads } from "./views/Uploads";
-import { Downloads } from "./views/Downloads";
 import { AddSite } from "./views/AddSite";
+import type { Notice } from "./views/Settings";
 import {
-  Settings,
   settingsSections,
-  type Notice,
   type SettingsSection,
-} from "./views/Settings";
+} from "./views/settingsSections";
+import { lazyView } from "./lib/lazyView";
 import { I18nProvider } from "./i18n/context";
 import { resolveLocale, systemLanguages } from "./i18n/locale";
 import { catalogues } from "./i18n/messages";
+
+// Views opened on demand load from their own chunks; the Moodle view needs none of them.
+const courses = lazyView(() =>
+  import("./views/Courses").then((m) => m.Courses),
+);
+const agenda = lazyView(() => import("./views/Agenda").then((m) => m.Agenda));
+const uploads = lazyView(() =>
+  import("./views/Uploads").then((m) => m.Uploads),
+);
+const downloads = lazyView(() =>
+  import("./views/Downloads").then((m) => m.Downloads),
+);
+const settingsView = lazyView(() =>
+  import("./views/Settings").then((m) => m.Settings),
+);
+const reminders = lazyView(() =>
+  import("./views/Reminders").then((m) => m.Reminders),
+);
+const assistantSettings = lazyView(() =>
+  import("./views/AssistantSettings").then((m) => m.AssistantSettings),
+);
+const timetableSettings = lazyView(() =>
+  import("./views/TimetableSettings").then((m) => m.TimetableSettings),
+);
+const assistantPanel = lazyView(() =>
+  import("./components/AssistantPanel").then((m) => m.AssistantPanel),
+);
+const AssistantPanel = assistantPanel.View;
+const Courses = courses.View;
+const Agenda = agenda.View;
+const Uploads = uploads.View;
+const Downloads = downloads.View;
+const Settings = settingsView.View;
+const Reminders = reminders.View;
+const AssistantSettings = assistantSettings.View;
+const TimetableSettings = timetableSettings.View;
+/** Fetch every view chunk once the shell is idle, so the first switch is instant. */
+function preloadViews() {
+  for (const view of [
+    courses,
+    agenda,
+    uploads,
+    downloads,
+    settingsView,
+    assistantPanel,
+    reminders,
+    assistantSettings,
+    timetableSettings,
+  ])
+    void view.preload().catch(() => undefined);
+}
 
 /** Last removal: the site's name on success, else the raw backend error. */
 type Removal = { name: string | undefined } | { error: string };
@@ -397,6 +447,11 @@ export default function App() {
   useEffect(() => {
     if (ready) onLinkPending();
   }, [ready, linkRequest]);
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(preloadViews, 1500);
+    return () => clearTimeout(timer);
+  }, [ready]);
 
   const onSitesChanged = useEffectEvent((id: string) => {
     void refreshBookmarks().catch(failed);
@@ -716,196 +771,213 @@ export default function App() {
           }
         />
         <main className="content" aria-busy={!ready} data-view={view}>
-          {ready && palette && (
-            <QuickOpen sites={sites} onChoose={choose} onClose={closePalette} />
-          )}
-          {ready && view === "bookmarks" && (
-            <BookmarksView
-              key={bookmarkRevision}
-              items={bookmarks}
-              sites={sites}
-              initialDraft={bookmarkDraft}
-              onChanged={refreshBookmarks}
-              onOpen={(b) => void openBookmark(b)}
-            />
-          )}
-          {ready && view === "inbox" && (
-            <Inbox
-              sites={sites}
-              statuses={unread}
-              onOpenPage={(id, page) => void openPage(id, page)}
-              onChanged={() => void ipc.unread().then(setUnread).catch(failed)}
-            />
-          )}
-          {ready && view === "courses" && (
-            <Courses
-              key={listRevision}
-              sites={sites}
-              onOpenCourse={(id, course) => void openPage(id, "course", course)}
-              timetableSites={timetableIds}
-              onTimetable={(id, source) => openTimetable(id, source)}
-            />
-          )}
-          {ready && view === "uploads" && (
-            <Uploads
-              sites={sites}
-              revision={uploadRevision}
-              onOpened={(id) => {
-                select(id);
-                setView("site");
-              }}
-            />
-          )}
-          {ready && view === "agenda" && (
-            <Agenda
-              key={JSON.stringify([
-                listRevision,
-                sites.map(({ id, userId }) => [id, userId]),
-              ])}
-              calendarRequest={calendarRequest}
-              onCalendarRequestHandled={(request) =>
-                setCalendarRequest((pending) =>
-                  pending === request ? 0 : pending,
-                )
-              }
-              sites={sites}
-              timetableSites={timetableSites}
-              timetableRequest={timetableRequest}
-              onTimetableRequestHandled={(request) =>
-                setTimetableRequest((pending) =>
-                  pending === request ? null : pending,
-                )
-              }
-              onFindTimetable={(id) => void openSite(id)}
-              onShowSession={(session) =>
-                showTimetable(session.siteId, {
-                  show: {
-                    date: session.date,
-                    uid: session.uid,
-                    weekKey: session.weekKey,
-                  },
-                })
-              }
-              onSettings={() => void showSettings("notifications")}
-              onOpenPage={(id) => void openPage(id, "calendar-export")}
-              onOpenEvent={(event) =>
-                void openPage(event.siteId, "calendar-event", event.id)
-              }
-              onOpenDay={(id, time) => void openPage(id, "calendar-day", time)}
-            />
-          )}
-          {ready && view === "onboarding" && (
-            <AddSite
-              key={prefill.revision}
-              initialUrl={prefill.url}
-              connection={connection}
-              firstRun={sites.length === 0}
-              onSubmit={(url) => void addSite(url)}
-            />
-          )}
-          {ready && view === "downloads" && (
-            <Downloads
-              onUpload={() => void showLocal("uploads")}
-              sites={sites}
-              timetableSites={timetableIds}
-              onTimetable={(item) =>
-                openTimetable(item.siteId, {
-                  kind: "download",
-                  downloadId: item.id,
-                })
-              }
-              onReturn={(item) => {
-                void ipc
-                  .courses()
-                  .then(({ items }) => {
-                    if (
-                      items.some(
-                        (c) =>
-                          c.siteId === item.siteId && c.id === item.courseId,
-                      )
-                    )
-                      void openPage(item.siteId, "course", item.courseId!);
-                    else void openSite(item.siteId);
+          <Suspense fallback={null}>
+            {ready && palette && (
+              <QuickOpen
+                sites={sites}
+                onChoose={choose}
+                onClose={closePalette}
+              />
+            )}
+            {ready && view === "bookmarks" && (
+              <BookmarksView
+                key={bookmarkRevision}
+                items={bookmarks}
+                sites={sites}
+                initialDraft={bookmarkDraft}
+                onChanged={refreshBookmarks}
+                onOpen={(b) => void openBookmark(b)}
+              />
+            )}
+            {ready && view === "inbox" && (
+              <Inbox
+                sites={sites}
+                statuses={unread}
+                onOpenPage={(id, page) => void openPage(id, page)}
+                onChanged={() =>
+                  void ipc.unread().then(setUnread).catch(failed)
+                }
+              />
+            )}
+            {ready && view === "courses" && (
+              <Courses
+                key={listRevision}
+                sites={sites}
+                onOpenCourse={(id, course) =>
+                  void openPage(id, "course", course)
+                }
+                timetableSites={timetableIds}
+                onTimetable={(id, source) => openTimetable(id, source)}
+              />
+            )}
+            {ready && view === "uploads" && (
+              <Uploads
+                sites={sites}
+                revision={uploadRevision}
+                onOpened={(id) => {
+                  select(id);
+                  setView("site");
+                }}
+              />
+            )}
+            {ready && view === "agenda" && (
+              <Agenda
+                key={JSON.stringify([
+                  listRevision,
+                  sites.map(({ id, userId }) => [id, userId]),
+                ])}
+                calendarRequest={calendarRequest}
+                onCalendarRequestHandled={(request) =>
+                  setCalendarRequest((pending) =>
+                    pending === request ? 0 : pending,
+                  )
+                }
+                sites={sites}
+                timetableSites={timetableSites}
+                timetableRequest={timetableRequest}
+                onTimetableRequestHandled={(request) =>
+                  setTimetableRequest((pending) =>
+                    pending === request ? null : pending,
+                  )
+                }
+                onFindTimetable={(id) => void openSite(id)}
+                onShowSession={(session) =>
+                  showTimetable(session.siteId, {
+                    show: {
+                      date: session.date,
+                      uid: session.uid,
+                      weekKey: session.weekKey,
+                    },
                   })
-                  .catch(() => void openSite(item.siteId));
-              }}
-            />
-          )}
-          {ready && view === "settings" && (
-            <Settings
-              section={settingsSection}
-              onSection={setSettingsSection}
-              reminders={
-                <Reminders sites={sites} onAdd={() => void showOnboarding()} />
-              }
-              assistant={<AssistantSettings />}
-              timetable={
-                timetableSites.length > 0 ? (
-                  <TimetableSettings
-                    sites={timetableSites}
-                    status={timetableStatus}
+                }
+                onSettings={() => void showSettings("notifications")}
+                onOpenPage={(id) => void openPage(id, "calendar-export")}
+                onOpenEvent={(event) =>
+                  void openPage(event.siteId, "calendar-event", event.id)
+                }
+                onOpenDay={(id, time) =>
+                  void openPage(id, "calendar-day", time)
+                }
+              />
+            )}
+            {ready && view === "onboarding" && (
+              <AddSite
+                key={prefill.revision}
+                initialUrl={prefill.url}
+                connection={connection}
+                firstRun={sites.length === 0}
+                onSubmit={(url) => void addSite(url)}
+              />
+            )}
+            {ready && view === "downloads" && (
+              <Downloads
+                onUpload={() => void showLocal("uploads")}
+                sites={sites}
+                timetableSites={timetableIds}
+                onTimetable={(item) =>
+                  openTimetable(item.siteId, {
+                    kind: "download",
+                    downloadId: item.id,
+                  })
+                }
+                onReturn={(item) => {
+                  void ipc
+                    .courses()
+                    .then(({ items }) => {
+                      if (
+                        items.some(
+                          (c) =>
+                            c.siteId === item.siteId && c.id === item.courseId,
+                        )
+                      )
+                        void openPage(item.siteId, "course", item.courseId!);
+                      else void openSite(item.siteId);
+                    })
+                    .catch(() => void openSite(item.siteId));
+                }}
+              />
+            )}
+            {ready && view === "settings" && (
+              <Settings
+                section={settingsSection}
+                onSection={setSettingsSection}
+                reminders={
+                  <Reminders
+                    sites={sites}
+                    onAdd={() => void showOnboarding()}
                   />
-                ) : undefined
-              }
-              desktop={desktop}
-              sites={sites}
-              appearance={settings.appearance}
-              appearanceSaving={settings.saving.appearance}
-              language={settings.language}
-              languageSaving={settings.saving.language}
-              globalShortcut={settings.globalShortcut}
-              globalShortcutSaving={settings.saving.globalShortcut}
-              shortcutUnavailable={settings.shortcutUnavailable}
-              files={{ pdf: settings.pdf, images: settings.images }}
-              filesSaving={{
-                pdf: settings.saving.pdf,
-                images: settings.saving.images,
+                }
+                assistant={<AssistantSettings />}
+                timetable={
+                  timetableSites.length > 0 ? (
+                    <TimetableSettings
+                      sites={timetableSites}
+                      status={timetableStatus}
+                    />
+                  ) : undefined
+                }
+                desktop={desktop}
+                sites={sites}
+                appearance={settings.appearance}
+                appearanceSaving={settings.saving.appearance}
+                language={settings.language}
+                languageSaving={settings.saving.language}
+                globalShortcut={settings.globalShortcut}
+                globalShortcutSaving={settings.saving.globalShortcut}
+                shortcutUnavailable={settings.shortcutUnavailable}
+                files={{ pdf: settings.pdf, images: settings.images }}
+                filesSaving={{
+                  pdf: settings.saving.pdf,
+                  images: settings.saving.images,
+                }}
+                settingsError={settings.error}
+                settingsErrorIn={
+                  settings.errorField === "pdf" ||
+                  settings.errorField === "images"
+                    ? "files"
+                    : "general"
+                }
+                connection={connection}
+                accountMessage={accountMessage}
+                onAppearance={(value) => void settings.setAppearance(value)}
+                onLanguage={(value) => void settings.setLanguage(value)}
+                onGlobalShortcut={(enabled) =>
+                  void settings.setGlobalShortcut(enabled)
+                }
+                onFileHandling={(kind, value) =>
+                  void (kind === "pdf"
+                    ? settings.setPdf(value)
+                    : settings.setImages(value))
+                }
+                onOpenSite={(id) => void openSite(id)}
+                onReauthenticate={(id) => void reauthenticate(id)}
+                onRemove={removeSite}
+                onAdd={() => void showOnboarding()}
+              />
+            )}
+          </Suspense>
+        </main>
+        <Suspense fallback={null}>
+          {ready && assistantOpen && (
+            <AssistantPanel
+              site={site}
+              focus={assistantFocus}
+              closing={assistantClosing}
+              onClosed={() => void closeAssistant()}
+              timetable={!!site && timetableIds.includes(site.id)}
+              onOpenPage={(source, siteId) => {
+                // Web pages open in the browser from the panel, never in Moodle.
+                if (source.page !== "web")
+                  void openPage(siteId, source.page, source.value ?? undefined);
               }}
-              settingsError={settings.error}
-              settingsErrorIn={
-                settings.errorField === "pdf" ||
-                settings.errorField === "images"
-                  ? "files"
-                  : "general"
+              onTimetable={(siteId, date, uid) =>
+                showTimetable(siteId, { show: { date, uid } })
               }
-              connection={connection}
-              accountMessage={accountMessage}
-              onAppearance={(value) => void settings.setAppearance(value)}
-              onLanguage={(value) => void settings.setLanguage(value)}
-              onGlobalShortcut={(enabled) =>
-                void settings.setGlobalShortcut(enabled)
-              }
-              onFileHandling={(kind, value) =>
-                void (kind === "pdf"
-                  ? settings.setPdf(value)
-                  : settings.setImages(value))
-              }
-              onOpenSite={(id) => void openSite(id)}
-              onReauthenticate={(id) => void reauthenticate(id)}
-              onRemove={removeSite}
-              onAdd={() => void showOnboarding()}
+              onSettings={() => void showSettings("assistant")}
+              onClose={() => void toggleAssistant()}
             />
           )}
-        </main>
-        {ready && assistantOpen && (
-          <AssistantPanel
-            site={site}
-            focus={assistantFocus}
-            closing={assistantClosing}
-            onClosed={() => void closeAssistant()}
-            timetable={!!site && timetableIds.includes(site.id)}
-            onOpenPage={(source, siteId) => {
-              // Web pages open in the browser from the panel, never in Moodle.
-              if (source.page !== "web")
-                void openPage(siteId, source.page, source.value ?? undefined);
-            }}
-            onTimetable={(siteId, date, uid) =>
-              showTimetable(siteId, { show: { date, uid } })
-            }
-            onSettings={() => void showSettings("assistant")}
-            onClose={() => void toggleAssistant()}
-          />
-        )}
+        </Suspense>
       </div>
     </I18nProvider>
   );

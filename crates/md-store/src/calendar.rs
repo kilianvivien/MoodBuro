@@ -10,7 +10,7 @@ pub struct CalendarHandoff {
 }
 impl Store {
     pub fn calendar_handoffs(&self) -> rusqlite::Result<Vec<CalendarHandoff>> {
-        let mut stmt=self.0.prepare("SELECT c.site_id,c.user_id,c.opened_at,c.provider FROM calendar_handoffs c JOIN sites s ON s.id=c.site_id AND s.user_id=c.user_id")?;
+        let mut stmt=self.0.prepare_cached("SELECT c.site_id,c.user_id,c.opened_at,c.provider FROM calendar_handoffs c JOIN sites s ON s.id=c.site_id AND s.user_id=c.user_id")?;
         let rows = stmt.query_map([], |r| {
             Ok(CalendarHandoff {
                 site_id: r.get(0)?,

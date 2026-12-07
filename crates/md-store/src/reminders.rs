@@ -50,7 +50,7 @@ impl From<rusqlite::Error> for PickError {
 impl Store {
     /// Upcoming one-off reminders of the accounts currently saved.
     pub fn reminder_picks(&self) -> rusqlite::Result<Vec<ReminderPick>> {
-        let mut query = self.0.prepare("SELECT p.site_id,p.event_id,p.offset,COALESCE(e.time_start,p.due),COALESCE(e.name,p.name) FROM reminder_picks p JOIN sites s ON s.id=p.site_id AND s.user_id=p.user_id LEFT JOIN events e ON e.site_id=p.site_id AND e.event_id=p.event_id ORDER BY 4,p.event_id,p.offset LIMIT 500")?;
+        let mut query = self.0.prepare_cached("SELECT p.site_id,p.event_id,p.offset,COALESCE(e.time_start,p.due),COALESCE(e.name,p.name) FROM reminder_picks p JOIN sites s ON s.id=p.site_id AND s.user_id=p.user_id LEFT JOIN events e ON e.site_id=p.site_id AND e.event_id=p.event_id ORDER BY 4,p.event_id,p.offset LIMIT 500")?;
         let rows = query.query_map([], |r| {
             Ok(ReminderPick {
                 site_id: r.get(0)?,
@@ -124,7 +124,7 @@ impl Store {
         }
         let tx = self.0.unchecked_transaction()?;
         let due = {
-            let mut query = tx.prepare("SELECT s.id,s.user_id,e.event_id,e.time_start,p.offset,e.name,s.name,
+            let mut query = tx.prepare_cached("SELECT s.id,s.user_id,e.event_id,e.time_start,p.offset,e.name,s.name,
             EXISTS (SELECT 1 FROM reminder_ledger l WHERE l.site_id=s.id AND l.user_id=s.user_id AND l.event_id=e.event_id AND l.due=e.time_start AND l.offset=p.offset)
             FROM reminder_picks p JOIN sites s ON s.id=p.site_id AND s.user_id=p.user_id JOIN events e ON e.site_id=p.site_id AND e.event_id=p.event_id JOIN reminder_events r ON r.site_id=e.site_id AND r.event_id=e.event_id AND r.due=e.time_start JOIN sync_state a ON a.site_id=s.id AND a.kind='agenda'
             WHERE e.kind='due' AND r.eligible=1 AND e.time_start>?2 AND e.time_start-p.offset>?1 AND e.time_start-p.offset<=?2 AND e.time_start-p.offset>p.created_at AND e.time_start-p.offset>r.observed_at AND a.refreshed_at>=?2-900 AND a.refreshed_at>=?3 AND a.refreshed_at<=?2 ORDER BY e.time_start,s.position,e.event_id")?;
@@ -161,12 +161,12 @@ impl Store {
     }
     /// Accounts with a one-off reminder waiting: their agenda must stay fresh too.
     pub fn reminder_pick_accounts(&self) -> rusqlite::Result<Vec<(String, i64)>> {
-        let mut query = self.0.prepare("SELECT DISTINCT p.site_id,p.user_id FROM reminder_picks p JOIN sites s ON s.id=p.site_id AND s.user_id=p.user_id")?;
+        let mut query = self.0.prepare_cached("SELECT DISTINCT p.site_id,p.user_id FROM reminder_picks p JOIN sites s ON s.id=p.site_id AND s.user_id=p.user_id")?;
         let rows = query.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
     }
     pub fn reminders(&self) -> rusqlite::Result<Vec<ReminderSettings>> {
-        let mut query = self.0.prepare("SELECT s.id,s.user_id,COALESCE(r.hour,0),COALESCE(r.day,0),COALESCE(r.enabled_at,0),a.refreshed_at,r.refresh_error,COALESCE(r.delivery_failed,0) FROM sites s LEFT JOIN reminder_settings r ON r.site_id=s.id AND r.user_id=s.user_id LEFT JOIN sync_state a ON a.site_id=s.id AND a.kind='agenda' ORDER BY s.position,s.rowid")?;
+        let mut query = self.0.prepare_cached("SELECT s.id,s.user_id,COALESCE(r.hour,0),COALESCE(r.day,0),COALESCE(r.enabled_at,0),a.refreshed_at,r.refresh_error,COALESCE(r.delivery_failed,0) FROM sites s LEFT JOIN reminder_settings r ON r.site_id=s.id AND r.user_id=s.user_id LEFT JOIN sync_state a ON a.site_id=s.id AND a.kind='agenda' ORDER BY s.position,s.rowid")?;
         let rows = query.query_map([], |r| {
             Ok(ReminderSettings {
                 site_id: r.get(0)?,
@@ -223,7 +223,7 @@ impl Store {
         }
         let tx = self.0.unchecked_transaction()?;
         let items = {
-            let mut query = tx.prepare("WITH offsets AS (SELECT site_id,user_id,enabled_at,requested_at,3600 AS offset FROM reminder_settings WHERE hour=1 UNION ALL SELECT site_id,user_id,enabled_at,requested_at,86400 AS offset FROM reminder_settings WHERE day=1)
+            let mut query = tx.prepare_cached("WITH offsets AS (SELECT site_id,user_id,enabled_at,requested_at,3600 AS offset FROM reminder_settings WHERE hour=1 UNION ALL SELECT site_id,user_id,enabled_at,requested_at,86400 AS offset FROM reminder_settings WHERE day=1)
             SELECT s.id,s.user_id,e.event_id,e.time_start,o.offset,e.name,s.name FROM offsets o JOIN sites s ON s.id=o.site_id AND s.user_id=o.user_id JOIN events e ON e.site_id=s.id JOIN reminder_events r ON r.site_id=e.site_id AND r.event_id=e.event_id AND r.due=e.time_start JOIN sync_state a ON a.site_id=s.id AND a.kind='agenda'
             WHERE o.requested_at>=o.enabled_at AND o.requested_at>=?3 AND o.requested_at>=?2-900 AND e.kind='due' AND r.eligible=1 AND e.time_start>?2 AND e.time_start-o.offset>?1 AND e.time_start-o.offset<=?2 AND e.time_start-o.offset>o.enabled_at AND e.time_start-o.offset>r.observed_at AND a.refreshed_at>=?2-900 AND a.refreshed_at>=?3 AND a.refreshed_at<=?2
             AND NOT EXISTS (SELECT 1 FROM reminder_ledger l WHERE l.site_id=s.id AND l.user_id=s.user_id AND l.event_id=e.event_id AND l.due=e.time_start AND l.offset=o.offset) ORDER BY e.time_start,s.position,e.event_id")?;

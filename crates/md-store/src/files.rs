@@ -9,7 +9,7 @@ pub struct FileIdentity<'a> {
 }
 impl Store {
     pub fn shared_files(&self, file: &FileIdentity<'_>) -> rusqlite::Result<Vec<String>> {
-        let mut stmt = self.0.prepare("SELECT local_path FROM (SELECT local_path,saved_at AS at FROM offline_copies WHERE site_id=?1 AND course_id=?2 AND filename=?3 AND sha256=?4 UNION ALL SELECT d.local_path,d.started_at AS at FROM downloads d JOIN download_hashes h ON h.download_id=d.id WHERE d.site_id=?1 AND d.course_id=?2 AND d.filename=?3 AND h.sha256=?4 AND d.state='complete') WHERE EXISTS(SELECT 1 FROM sites WHERE id=?1 AND user_id=?5) ORDER BY at DESC LIMIT 32")?;
+        let mut stmt = self.0.prepare_cached("SELECT local_path FROM (SELECT local_path,saved_at AS at FROM offline_copies WHERE site_id=?1 AND course_id=?2 AND filename=?3 AND sha256=?4 UNION ALL SELECT d.local_path,d.started_at AS at FROM downloads d JOIN download_hashes h ON h.download_id=d.id WHERE d.site_id=?1 AND d.course_id=?2 AND d.filename=?3 AND h.sha256=?4 AND d.state='complete') WHERE EXISTS(SELECT 1 FROM sites WHERE id=?1 AND user_id=?5) ORDER BY at DESC LIMIT 32")?;
         let rows = stmt
             .query_map(
                 params![

@@ -202,6 +202,8 @@ pub struct Store(Connection);
 impl Store {
     pub fn open(path: impl AsRef<std::path::Path>) -> rusqlite::Result<Self> {
         let connection = Connection::open(path)?;
+        // Every query the app runs is a fixed string; keep them all prepared.
+        connection.set_prepared_statement_cache_capacity(128);
         let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
         if version > 19 {
             return Err(rusqlite::Error::InvalidQuery);
@@ -317,7 +319,7 @@ impl Store {
         Ok(())
     }
     pub fn downloads_recent(&self) -> rusqlite::Result<Vec<Download>> {
-        let mut stmt = self.0.prepare("SELECT id,site_id,filename,local_path,state,started_at,course_id,course_name FROM downloads ORDER BY started_at DESC,rowid DESC LIMIT 20")?;
+        let mut stmt = self.0.prepare_cached("SELECT id,site_id,filename,local_path,state,started_at,course_id,course_name FROM downloads ORDER BY started_at DESC,rowid DESC LIMIT 20")?;
         let items = stmt.query_map([], download_row)?;
         items.collect()
     }
@@ -361,7 +363,7 @@ impl Store {
             ],
             |r| r.get(0),
         )?;
-        let mut stmt = self.0.prepare(&format!("SELECT id,site_id,filename,local_path,state,started_at,course_id,course_name FROM downloads WHERE {WHERE} ORDER BY started_at DESC,rowid DESC LIMIT ?4 OFFSET ?5"))?;
+        let mut stmt = self.0.prepare_cached(&format!("SELECT id,site_id,filename,local_path,state,started_at,course_id,course_name FROM downloads WHERE {WHERE} ORDER BY started_at DESC,rowid DESC LIMIT ?4 OFFSET ?5"))?;
         let items = stmt
             .query_map(
                 params![
@@ -385,7 +387,7 @@ impl Store {
         )
     }
     pub fn notifications_list(&self) -> rusqlite::Result<Vec<InboxItem>> {
-        let mut stmt = self.0.prepare("SELECT site_id,moodle_id,subject,time_created,read FROM notifications ORDER BY time_created DESC,moodle_id DESC LIMIT 300")?;
+        let mut stmt = self.0.prepare_cached("SELECT site_id,moodle_id,subject,time_created,read FROM notifications ORDER BY time_created DESC,moodle_id DESC LIMIT 300")?;
         let items = stmt.query_map([], |r| {
             Ok(InboxItem {
                 site_id: r.get(0)?,
@@ -459,7 +461,7 @@ impl Store {
         tx.commit()
     }
     pub fn courses(&self) -> rusqlite::Result<Vec<Course>> {
-        let mut stmt = self.0.prepare("SELECT c.site_id,c.course_id,c.name,c.short_name,p.course_id IS NOT NULL FROM courses c LEFT JOIN course_pins p ON p.site_id=c.site_id AND p.course_id=c.course_id ORDER BY c.name COLLATE NOCASE,c.course_id")?;
+        let mut stmt = self.0.prepare_cached("SELECT c.site_id,c.course_id,c.name,c.short_name,p.course_id IS NOT NULL FROM courses c LEFT JOIN course_pins p ON p.site_id=c.site_id AND p.course_id=c.course_id ORDER BY c.name COLLATE NOCASE,c.course_id")?;
         let items = stmt.query_map([], |r| {
             Ok(Course {
                 site_id: r.get(0)?,
@@ -538,7 +540,7 @@ impl Store {
         tx.commit()
     }
     pub fn activities(&self) -> rusqlite::Result<Vec<Activity>> {
-        let mut stmt = self.0.prepare("SELECT site_id,course_id,module_id,name,module,refreshed_at FROM activities ORDER BY name COLLATE NOCASE,module_id")?;
+        let mut stmt = self.0.prepare_cached("SELECT site_id,course_id,module_id,name,module,refreshed_at FROM activities ORDER BY name COLLATE NOCASE,module_id")?;
         let rows = stmt.query_map([], |r| {
             Ok(Activity {
                 site_id: r.get(0)?,
@@ -558,7 +560,7 @@ impl Store {
         context: i64,
     ) -> rusqlite::Result<Option<Course>> {
         let ids = {
-            let mut stmt = self.0.prepare(
+            let mut stmt = self.0.prepare_cached(
                 "SELECT course_id FROM course_contexts WHERE site_id=?1 AND context_id=?2 LIMIT 2",
             )?;
             let rows = stmt.query_map(params![site_id, context], |r| r.get::<_, i64>(0))?;
@@ -665,7 +667,7 @@ impl Store {
     }
     /// Cached events that have not ended before `from`, soonest first.
     pub fn events(&self, from: i64) -> rusqlite::Result<Vec<Event>> {
-        let mut stmt = self.0.prepare("SELECT site_id,event_id,name,time_start,duration,kind,course_id,course_name FROM events WHERE time_start+duration>=?1 ORDER BY time_start,event_id LIMIT 500")?;
+        let mut stmt = self.0.prepare_cached("SELECT site_id,event_id,name,time_start,duration,kind,course_id,course_name FROM events WHERE time_start+duration>=?1 ORDER BY time_start,event_id LIMIT 500")?;
         let items = stmt.query_map([from], |r| {
             Ok(Event {
                 site_id: r.get(0)?,
@@ -683,7 +685,7 @@ impl Store {
     pub fn refreshed(&self, kind: &str) -> rusqlite::Result<Vec<Refreshed>> {
         let mut stmt = self
             .0
-            .prepare("SELECT site_id,refreshed_at FROM sync_state WHERE kind=?1")?;
+            .prepare_cached("SELECT site_id,refreshed_at FROM sync_state WHERE kind=?1")?;
         let items = stmt.query_map([kind], |r| {
             Ok(Refreshed {
                 site_id: r.get(0)?,
@@ -727,7 +729,7 @@ impl Store {
         tx.commit()
     }
     pub fn sites(&self) -> rusqlite::Result<Vec<Site>> {
-        let mut statement = self.0.prepare(
+        let mut statement = self.0.prepare_cached(
             "SELECT id,wwwroot,name,user_id,full_name FROM sites ORDER BY position,rowid",
         )?;
         let rows = statement.query_map([], |row| {
@@ -748,7 +750,7 @@ impl Store {
         }
         let tx = self.0.unchecked_transaction()?;
         let mut ids: Vec<String> = {
-            let mut stmt = tx.prepare("SELECT id FROM sites ORDER BY position,rowid")?;
+            let mut stmt = tx.prepare_cached("SELECT id FROM sites ORDER BY position,rowid")?;
             let rows = stmt.query_map([], |row| row.get(0))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
@@ -789,7 +791,7 @@ impl Store {
     }
     pub fn settings(&self) -> rusqlite::Result<Settings> {
         let mut settings = Settings::default();
-        let mut stmt = self.0.prepare("SELECT key,value FROM settings")?;
+        let mut stmt = self.0.prepare_cached("SELECT key,value FROM settings")?;
         let values =
             stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
         for pair in values {

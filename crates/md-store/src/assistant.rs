@@ -29,7 +29,7 @@ impl Store {
     }
     /// One account's cached notification subjects, newest first.
     pub fn notifications_for(&self, site_id: &str) -> rusqlite::Result<Vec<InboxItem>> {
-        let mut stmt = self.0.prepare("SELECT site_id,moodle_id,subject,time_created,read FROM notifications WHERE site_id=?1 ORDER BY time_created DESC,moodle_id DESC LIMIT 100")?;
+        let mut stmt = self.0.prepare_cached("SELECT site_id,moodle_id,subject,time_created,read FROM notifications WHERE site_id=?1 ORDER BY time_created DESC,moodle_id DESC LIMIT 100")?;
         let items = stmt.query_map([site_id], |r| {
             Ok(InboxItem {
                 site_id: r.get(0)?,

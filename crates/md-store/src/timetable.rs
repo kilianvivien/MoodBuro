@@ -246,7 +246,7 @@ impl Store {
         from: &str,
         to: &str,
     ) -> rusqlite::Result<Vec<(String, String)>> {
-        let mut stmt = self.0.prepare(
+        let mut stmt = self.0.prepare_cached(
             "SELECT w.week_start,w.week_end FROM timetable_weeks w
              JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
              WHERE w.site_id=?1 AND w.user_id=?2 AND w.week_start<=?4 AND w.week_end>=?3
@@ -259,7 +259,7 @@ impl Store {
     }
 
     pub fn timetable_weeks(&self, site: &str, user: i64) -> rusqlite::Result<Vec<WeekSummary>> {
-        let mut stmt = self.0.prepare(
+        let mut stmt = self.0.prepare_cached(
             "SELECT w.week_key,w.week_start,w.week_end,w.promotion,w.cohort,w.filename,w.revision,w.updated_at,
                 (SELECT COUNT(*) FROM timetable_events e WHERE e.site_id=w.site_id AND e.week_key=w.week_key AND e.cancelled=0),
                 (SELECT COUNT(*) FROM timetable_events e WHERE e.site_id=w.site_id AND e.week_key=w.week_key AND e.cancelled=0 AND e.tentative=1)
@@ -301,7 +301,7 @@ impl Store {
         let Some(week) = week else {
             return Ok(None);
         };
-        let mut stmt = self.0.prepare(&format!(
+        let mut stmt = self.0.prepare_cached(&format!(
             "SELECT {SESSION_COLUMNS} FROM timetable_events WHERE site_id=?1 AND week_key=?2 ORDER BY date, start_at, uid"
         ))?;
         let sessions = stmt
@@ -319,7 +319,7 @@ impl Store {
         from: &str,
         to: &str,
     ) -> rusqlite::Result<Vec<(String, StoredSession)>> {
-        let mut stmt = self.0.prepare(&format!(
+        let mut stmt = self.0.prepare_cached(&format!(
             "SELECT e.week_key,{} FROM timetable_events e JOIN timetable_weeks w ON w.site_id=e.site_id AND w.week_key=e.week_key JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
              WHERE e.site_id=?1 AND w.user_id=?2 AND e.cancelled=0 AND e.date<=?4 AND e.last_date>=?3 ORDER BY e.date, e.start_at, e.uid",
             SESSION_COLUMNS.split(',').map(|c| format!("e.{c}")).collect::<Vec<_>>().join(",")
@@ -349,7 +349,7 @@ impl Store {
         user: i64,
         week: &str,
     ) -> rusqlite::Result<std::collections::HashSet<String>> {
-        let mut stmt = self.0.prepare(
+        let mut stmt = self.0.prepare_cached(
             "SELECT r.uid FROM timetable_reminders r JOIN sites s ON s.id=r.site_id AND s.user_id=r.user_id
              WHERE r.site_id=?1 AND r.user_id=?2 AND r.week_key=?3 AND r.offset=?4",
         )?;
@@ -417,7 +417,7 @@ impl Store {
                 .map(|c| format!("e.{c}"))
                 .collect::<Vec<_>>()
                 .join(",");
-            let mut stmt = tx.prepare(&format!(
+            let mut stmt = tx.prepare_cached(&format!(
                 "SELECT {columns},s.id,s.user_id,s.name,e.week_key FROM timetable_reminders r
                  JOIN timetable_weeks w ON w.site_id=r.site_id AND w.week_key=r.week_key AND w.user_id=r.user_id
                  JOIN sites s ON s.id=w.site_id AND s.user_id=w.user_id
@@ -518,7 +518,7 @@ impl Store {
             }
         }
         let old: Vec<StoredSession> = {
-            let mut stmt = tx.prepare(&format!(
+            let mut stmt = tx.prepare_cached(&format!(
                 "SELECT {SESSION_COLUMNS} FROM timetable_events WHERE site_id=?1 AND week_key=?2"
             ))?;
             let rows = stmt.query_map(params![week.site_id, week.week_key], session_row)?;
@@ -663,7 +663,7 @@ impl Store {
     /// Sites whose saved weeks are kept in a Calendar calendar:
     /// `(site, user, calendar identifier once created)`.
     pub fn timetable_calendars(&self) -> rusqlite::Result<Vec<(String, i64, Option<String>)>> {
-        let mut stmt = self.0.prepare(
+        let mut stmt = self.0.prepare_cached(
             "SELECT c.site_id,c.user_id,c.calendar_id FROM timetable_calendars c JOIN sites s ON s.id=c.site_id AND s.user_id=c.user_id",
         )?;
         let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
@@ -703,9 +703,9 @@ impl Store {
 
     /// Which Calendar event holds each session UID.
     pub fn timetable_calendar_events(&self, site: &str) -> rusqlite::Result<Vec<(String, String)>> {
-        let mut stmt = self
-            .0
-            .prepare("SELECT uid,event_id FROM timetable_calendar_events WHERE site_id=?1")?;
+        let mut stmt = self.0.prepare_cached(
+            "SELECT uid,event_id FROM timetable_calendar_events WHERE site_id=?1",
+        )?;
         let rows = stmt.query_map([site], |r| Ok((r.get(0)?, r.get(1)?)))?;
         rows.collect()
     }
