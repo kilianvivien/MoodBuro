@@ -908,6 +908,13 @@ const en = {
         approve: "Add Reminder",
         decline: "Don’t Add",
       },
+      "web-search": {
+        title: (): string => "Send this web search?",
+        body: (site: string) =>
+          `Context from ${site} is attached, so check that this query contains nothing private. Only the query is sent to Mistral AI’s web search.`,
+        approve: "Search",
+        decline: "Don’t Search",
+      },
     },
     notes: {
       courses: "Checked your course list",
@@ -940,6 +947,7 @@ const en = {
       web: (query: string) => `Searched the web for “${query}”`,
       webEmpty: (query: string) =>
         `The web search for “${query}” found no pages to cite.`,
+      webDeclined: (query: string) => `Web search not sent: “${query}”`,
       webUnavailable: "Web search was unavailable, so it was skipped.",
       webLimited:
         "Web search is rate limited or its quota is used up, so it was skipped.",
@@ -981,7 +989,7 @@ const en = {
       webSearchAlbert: "Available with Mistral AI only.",
       webSearchDetails: "How web search works",
       webSearchHint:
-        "When an answer needs public information, the assistant writes a short search query. MoodBuro sends that query alone to Mistral AI’s web search, in a separate request without your conversation, Moodle context or keys, and shows each query under the answer. Mistral runs the search with its search partner, and web searches may be charged separately under your Mistral plan. Results are public pages: check them before relying on them.",
+        "When an answer needs public information, the assistant writes a short search query. MoodBuro sends that query alone to Mistral AI’s web search, in a separate request without your conversation, Moodle context or keys, and shows each query under the answer. When Moodle context is attached, you approve each query before it is sent. Mistral runs the search with its search partner, and web searches may be charged separately under your Mistral plan. Results are public pages: check them before relying on them.",
       saveKey: "Save Key",
       removeKey: "Remove Key…",
       removeKeyTitle: (provider: string) => `Remove the ${provider} key?`,
@@ -1974,6 +1982,13 @@ const fr: Messages = {
         approve: "Ajouter le rappel",
         decline: "Ne pas ajouter",
       },
+      "web-search": {
+        title: () => "Lancer cette recherche Web\u00a0?",
+        body: (site: string) =>
+          `Le contexte de ${site} est joint\u00a0: vérifiez que cette requête ne contient rien de privé. Seule la requête est envoyée à la recherche Web de Mistral AI.`,
+        approve: "Rechercher",
+        decline: "Ne pas rechercher",
+      },
     },
     notes: {
       courses: "Liste de vos cours consultée",
@@ -2014,6 +2029,8 @@ const fr: Messages = {
         `Recherche sur le Web\u00a0: «\u00a0${query}\u00a0»`,
       webEmpty: (query: string) =>
         `La recherche Web «\u00a0${query}\u00a0» n’a trouvé aucune page à citer.`,
+      webDeclined: (query: string) =>
+        `Recherche Web non envoyée\u00a0: «\u00a0${query}\u00a0»`,
       webUnavailable:
         "La recherche Web n’était pas disponible et a été ignorée.",
       webLimited:
@@ -2057,7 +2074,7 @@ const fr: Messages = {
       webSearchAlbert: "Disponible uniquement avec Mistral AI.",
       webSearchDetails: "Fonctionnement de la recherche Web",
       webSearchHint:
-        "Lorsqu’une réponse nécessite des informations publiques, l’assistant rédige une courte requête. MoodBuro envoie cette seule requête à la recherche Web de Mistral AI, dans une demande distincte sans votre conversation, votre contexte Moodle ni vos clés, et affiche chaque requête sous la réponse. Mistral effectue la recherche avec son partenaire de recherche, et les recherches Web peuvent être facturées séparément selon votre offre Mistral. Les résultats sont des pages publiques\u00a0: vérifiez-les avant de vous y fier.",
+        "Lorsqu’une réponse nécessite des informations publiques, l’assistant rédige une courte requête. MoodBuro envoie cette seule requête à la recherche Web de Mistral AI, dans une demande distincte sans votre conversation, votre contexte Moodle ni vos clés, et affiche chaque requête sous la réponse. Lorsque du contexte Moodle est joint, vous approuvez chaque requête avant son envoi. Mistral effectue la recherche avec son partenaire de recherche, et les recherches Web peuvent être facturées séparément selon votre offre Mistral. Les résultats sont des pages publiques\u00a0: vérifiez-les avant de vous y fier.",
       saveKey: "Enregistrer la clé",
       removeKey: "Supprimer la clé…",
       removeKeyTitle: (provider: string) =>

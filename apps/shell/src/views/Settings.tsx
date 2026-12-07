@@ -40,15 +40,8 @@ export type Notice =
   | { tone: "success"; text: string }
   | { tone: "error"; error: string; context: ErrorContext };
 
-export const settingsSections = [
-  "general",
-  "files",
-  "notifications",
-  "assistant",
-  "inspcal",
-  "organisations",
-] as const;
-export type SettingsSection = (typeof settingsSections)[number];
+import { settingsSections, type SettingsSection } from "./settingsSections";
+export { settingsSections, type SettingsSection };
 const categoryIcons: Record<SettingsSection, typeof SlidersHorizontal> = {
   general: SlidersHorizontal,
   files: Files,

@@ -5,6 +5,36 @@ pub mod deep_link;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{de::DeserializeOwned, Deserialize};
 use url::Url;
+
+/// Popup notifications fetched per request.
+pub const POPUP_PAGE: usize = 20;
+/// Largest web-service reply read, after decompression. Large courses' contents stay
+/// well below this; a hostile or broken server cannot make MoodBuro buffer more.
+const MAX_JSON: usize = 16 * 1024 * 1024;
+/// Largest public site configuration read during onboarding.
+const MAX_PUBLIC_CONFIG: usize = 256 * 1024;
+
+/// Reads a JSON body of at most `limit` bytes, refusing larger ones before and while
+/// they arrive rather than after buffering them.
+async fn bounded_json(
+    mut response: reqwest::Response,
+    limit: usize,
+) -> Result<serde_json::Value, Error> {
+    if response
+        .content_length()
+        .is_some_and(|length| length > limit as u64)
+    {
+        return Err(Error::WebServices);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|_| Error::Network)? {
+        if body.len() + chunk.len() > limit {
+            return Err(Error::WebServices);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    serde_json::from_slice(&body).map_err(|_| Error::WebServices)
+}
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 #[derive(Debug, thiserror::Error)]
@@ -445,7 +475,27 @@ pub struct Client {
     http: reqwest::Client,
     permits: tokio::sync::Semaphore,
 }
+/// Clients shared per site, so requests reuse pooled connections and TLS sessions and
+/// the four-request limit applies to the site as a whole, not to each caller.
+static SHARED: std::sync::LazyLock<
+    std::sync::Mutex<std::collections::HashMap<String, std::sync::Arc<Client>>>,
+> = std::sync::LazyLock::new(Default::default);
+/// Saved organisations are few; past this the cache starts over rather than grow.
+const MAX_SHARED: usize = 32;
 impl Client {
+    /// The shared client for `base`, built on first use.
+    pub fn shared(base: Url) -> Result<std::sync::Arc<Self>, Error> {
+        let mut clients = SHARED.lock().map_err(|_| Error::Network)?;
+        if let Some(client) = clients.get(base.as_str()) {
+            return Ok(client.clone());
+        }
+        if clients.len() >= MAX_SHARED {
+            clients.clear();
+        }
+        let client = std::sync::Arc::new(Self::new(base.clone())?);
+        clients.insert(base.into(), client.clone());
+        Ok(client)
+    }
     pub fn new(base: Url) -> Result<Self, Error> {
         let origin = base.origin();
         let http = reqwest::Client::builder()
@@ -481,10 +531,10 @@ impl Client {
             .base
             .join("lib/ajax/service.php")
             .map_err(|_| Error::InvalidUrl)?;
-        let response: serde_json::Value = self.http.post(endpoint)
+        let response = self.http.post(endpoint)
             .json(&serde_json::json!([{"index":0,"methodname":"tool_mobile_get_public_config","args":{}}]))
-            .send().await.map_err(|_| Error::Network)?.error_for_status().map_err(|_| Error::Network)?
-            .json().await.map_err(|_| Error::WebServices)?;
+            .send().await.map_err(|_| Error::Network)?.error_for_status().map_err(|_| Error::Network)?;
+        let response = bounded_json(response, MAX_PUBLIC_CONFIG).await?;
         if response[0]["error"].as_bool() == Some(true) {
             return Err(Error::WebServices);
         }
@@ -539,9 +589,7 @@ impl Client {
                         continue;
                     }
                     let response = response.error_for_status().map_err(|_| Error::Network)?;
-                    let value: serde_json::Value =
-                        response.json().await.map_err(|_| Error::WebServices)?;
-                    return decode_response(value);
+                    return decode_response(bounded_json(response, MAX_JSON).await?);
                 }
                 Err(_) if attempt + 1 < attempts => backoff(attempt).await,
                 Err(_) => return Err(Error::Network),
@@ -564,10 +612,12 @@ impl Client {
         )
         .await
     }
+    /// One page of popup notifications, newest first: `offset` counts items already read.
     pub async fn popup_notifications(
         &self,
         token: &str,
         user_id: i64,
+        offset: usize,
     ) -> Result<PopupNotifications, Error> {
         self.call(
             token,
@@ -575,8 +625,8 @@ impl Client {
             &[
                 ("useridto", &user_id.to_string()),
                 ("newestfirst", "1"),
-                ("limit", "20"),
-                ("offset", "0"),
+                ("limit", &POPUP_PAGE.to_string()),
+                ("offset", &offset.to_string()),
             ],
             true,
         )
@@ -810,6 +860,29 @@ mod contract_tests {
         matchers::{body_string_contains, method, path},
         Mock, MockServer, ResponseTemplate,
     };
+    #[tokio::test]
+    async fn oversized_json_is_refused_whatever_its_framing() {
+        let server = MockServer::start().await;
+        let big = format!("[\"{}\"]", "a".repeat(2_000));
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_string(big))
+            .mount(&server)
+            .await;
+        let get = || async { reqwest::get(server.uri()).await.unwrap() };
+        assert!(matches!(
+            bounded_json(get().await, 1_000).await,
+            Err(Error::WebServices)
+        ));
+        assert!(bounded_json(get().await, 4_000).await.is_ok());
+    }
+    #[test]
+    fn one_shared_client_per_site() {
+        let a = Url::parse("https://moodle.example.org/").unwrap();
+        let b = Url::parse("https://other.example.org/").unwrap();
+        let first = Client::shared(a.clone()).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&first, &Client::shared(a).unwrap()));
+        assert!(!std::sync::Arc::ptr_eq(&first, &Client::shared(b).unwrap()));
+    }
     async fn client() -> (MockServer, Client) {
         let server = MockServer::start().await;
         // HTTP is confined to this test-only constructor; production always uses HTTPS.
@@ -862,12 +935,16 @@ mod contract_tests {
         }
         assert_eq!(client.unread_notifications("test", 42).await.unwrap(), 3);
         assert_eq!(client.unread_conversations("test", 42).await.unwrap(), 2);
-        let items = client.popup_notifications("test", 42).await.unwrap();
+        let items = client.popup_notifications("test", 42, 0).await.unwrap();
         assert_eq!(items.notifications[0].id, 12);
         assert!(!items.notifications[0].read);
         let requests = server.received_requests().await.unwrap();
         let body = String::from_utf8_lossy(&requests[2].body);
-        assert!(body.contains("limit=20") && body.contains("newestfirst=1"));
+        assert!(
+            body.contains("limit=20")
+                && body.contains("newestfirst=1")
+                && body.contains("offset=0")
+        );
     }
     #[tokio::test]
     async fn courses_events_and_mark_all_match_stock_moodle_shapes() {

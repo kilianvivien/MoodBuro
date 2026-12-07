@@ -21,6 +21,13 @@ Le DMG universel contient les versions **Apple Silicon et Intel**, avec macOS 12
 
 MoodBuro utilise une **signature ad hoc et n’est pas notarié**. macOS peut demander d’autoriser sa première ouverture dans Réglages Système → Confidentialité et sécurité. Depuis la version 0.2.0, recherchez la mise à jour dans Réglages → Général. Pour une première installation ou depuis une version antérieure, installez le DMG manuellement.
 
+## Nouveautés de la version 0.5.0
+
+- **Recherche Web facultative avec Mistral AI.** Activez **Rechercher sur le Web** dans Réglages › Assistant IA pour que les réponses citent des pages Web publiques. MoodBuro n’envoie que la requête de recherche, sans votre conversation, votre contexte Moodle ni vos clés, et l’affiche sous la réponse. Lorsque du contexte Moodle est joint, vous approuvez d’abord chaque requête.
+- L’assistant Mistral AI utilise désormais l’API Conversations de Mistral. Les conversations restent en mémoire sur votre Mac et ne sont pas conservées par Mistral.
+- **Afflux de notifications.** Entre deux vérifications, MoodBuro lit désormais jusqu’à 100 nouvelles notifications Moodle au lieu des 20 plus récentes seulement.
+- **Démarrage plus léger.** Les vues secondaires se chargent à la première ouverture, et les requêtes vers chaque site partagent un même ensemble de connexions. Les fenêtres étroites et l’interface en français sont mieux mises en page.
+
 ## Correctifs de la version 0.4.3
 
 - Les liens Moodle de l’emploi du temps restent rattachés à leur séance. Certaines semaines, un lien apparaissait aussi, sans intitulé, sur toutes les autres séances du même module.
@@ -92,9 +99,9 @@ Si une séance a disparu d’une semaine enregistrée avec la version 0.3.0, rou
 | Téléchargements | Suivre les transferts, retrouver l’historique, ouvrir les fichiers ou les afficher dans le Finder, avec un classement par organisation et par cours lorsque celui-ci est identifié. |
 | Fichiers hors connexion | Sélectionner des fichiers de cours à conserver sur le Mac et les actualiser manuellement, en préservant les modifications locales et les versions précédentes. |
 | Lecture de documents | Consulter les PDF et documents Office pris en charge dans des fenêtres de lecture natives. |
-| Assistant IA facultatif | Utiliser Albert API ou Mistral AI avec votre propre clé, joindre explicitement un contexte Moodle, consulter les sources et confirmer les actions proposées. |
+| Assistant IA facultatif | Utiliser Albert API ou Mistral AI avec votre propre clé, joindre explicitement un contexte Moodle, consulter les sources et confirmer les actions proposées. Avec Mistral AI, rechercher aussi sur le Web public si vous le souhaitez. |
 
-L’assistant peut notamment retrouver des cours, activités, notifications, fichiers et échéances, ainsi que les séances des semaines d’emploi du temps enregistrées. Les actions qui modifient des données ou enregistrent un fichier demandent une confirmation. Les conversations restent en mémoire jusqu’à la fermeture de l’application.
+L’assistant peut notamment retrouver des cours, activités, notifications, fichiers et échéances, ainsi que les séances des semaines d’emploi du temps enregistrées. Les actions qui modifient des données ou enregistrent un fichier demandent une confirmation. Lorsque la recherche Web est activée, chaque requête apparaît sous la réponse ; elle est confirmée au préalable si du contexte Moodle est joint. Les conversations restent en mémoire jusqu’à la fermeture de l’application.
 
 ## Raccourcis utiles
 
@@ -162,7 +169,7 @@ docs/               Plans, décisions, guides et état d’implémentation
 
 ## Compatibilité et suite du projet
 
-La distribution actuelle cible macOS. La qualification complète des versions de macOS, de l’exécution sur Intel, des fournisseurs SSO, des notifications natives et de l’accessibilité reste ouverte, de même que la signature Developer ID, la notarisation et la qualification des mises à jour installées. Windows et Linux sont des cibles ultérieures.
+La distribution actuelle cible macOS. La qualification complète des versions de macOS, de l’exécution sur Intel, des fournisseurs SSO, des notifications natives et de l’accessibilité reste ouverte, de même que la qualification des mises à jour installées. La signature Developer ID et la notarisation ne sont pas prévues. Windows et Linux sont des cibles ultérieures.
 
 Le lecteur PDF utilise un rappel privé de WebKit pour l’enregistrement ; sa compatibilité doit être vérifiée sur les versions de macOS prises en charge. MoodBuro est générique : aucune organisation n’est préconfigurée. Le projet est indépendant de Moodle HQ.
 

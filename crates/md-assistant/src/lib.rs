@@ -21,6 +21,11 @@ const MAX_MODELS: usize = 200;
 pub const MAX_REFERENCES: usize = 8;
 const MAX_URL: usize = 2_048;
 const IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+/// Longest one streamed answer may take overall: a stream that keeps trickling bytes
+/// (comments, empty events) cannot hold a turn open past this.
+const ANSWER_LIMIT: std::time::Duration = std::time::Duration::from_secs(300);
+/// Longest one web search may take overall.
+const SEARCH_LIMIT: std::time::Duration = std::time::Duration::from_secs(90);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Provider {
@@ -184,6 +189,8 @@ pub struct Client {
     provider: Provider,
     base: Url,
     http: reqwest::Client,
+    /// Overall limits for an answer and a search; shortened only in tests.
+    limits: (std::time::Duration, std::time::Duration),
 }
 impl Client {
     pub fn new(provider: Provider) -> Result<Self, Error> {
@@ -200,6 +207,7 @@ impl Client {
             provider,
             base,
             http,
+            limits: (ANSWER_LIMIT, SEARCH_LIMIT),
         })
     }
     fn url(&self, path: &str) -> Result<Url, Error> {
@@ -234,8 +242,15 @@ impl Client {
         match self.provider {
             Provider::Mistral => {
                 let body = conversation(model, messages, tools);
-                self.stream("conversations", key, &body, Parser::conversation(), on_text)
-                    .await
+                self.stream(
+                    "conversations",
+                    key,
+                    &body,
+                    Parser::conversation(),
+                    on_text,
+                    self.limits.0,
+                )
+                .await
             }
             Provider::Albert => {
                 // Only fields the provider documents: unknown fields can be rejected.
@@ -254,6 +269,7 @@ impl Client {
                     &body,
                     Parser::completions(),
                     on_text,
+                    self.limits.0,
                 )
                 .await
             }
@@ -277,10 +293,30 @@ impl Client {
             "stream": true,
             "store": false,
         });
-        self.stream("conversations", key, &body, Parser::conversation(), |_| {})
-            .await
+        self.stream(
+            "conversations",
+            key,
+            &body,
+            Parser::conversation(),
+            |_| {},
+            self.limits.1,
+        )
+        .await
     }
     async fn stream(
+        &self,
+        path: &str,
+        key: &str,
+        body: &Value,
+        parser: Parser,
+        on_text: impl FnMut(&str),
+        limit: std::time::Duration,
+    ) -> Result<Reply, Error> {
+        tokio::time::timeout(limit, self.receive(path, key, body, parser, on_text))
+            .await
+            .map_err(|_| Error::Network)?
+    }
+    async fn receive(
         &self,
         path: &str,
         key: &str,
@@ -742,6 +778,7 @@ mod tests {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .unwrap(),
+            limits: (ANSWER_LIMIT, SEARCH_LIMIT),
         };
         (server, client)
     }
@@ -923,6 +960,42 @@ mod tests {
             assert!(!error.to_string().contains("leaked"));
             assert!(!format!("{error:?}").contains(KEY));
         }
+    }
+
+    #[tokio::test]
+    async fn a_slow_answer_or_search_stops_at_its_overall_limit() {
+        let (server, mut client) = provider_client(Provider::Mistral).await;
+        client.limits = (
+            std::time::Duration::from_millis(200),
+            std::time::Duration::from_millis(200),
+        );
+        // Well inside the idle timeout, but past the overall limit.
+        Mock::given(method("POST"))
+            .and(path("/v1/conversations"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_delay(std::time::Duration::from_secs(2))
+                    .set_body_string("data: {}\n\n"),
+            )
+            .mount(&server)
+            .await;
+        let started = std::time::Instant::now();
+        let error = client
+            .chat(
+                KEY,
+                "test-model",
+                &[Message::User("x".into())],
+                None,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error, Error::Network);
+        assert_eq!(
+            client.search(KEY, "test-model", "q").await.unwrap_err(),
+            Error::Network
+        );
+        assert!(started.elapsed() < std::time::Duration::from_secs(2));
     }
 
     #[tokio::test]

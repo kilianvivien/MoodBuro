@@ -243,7 +243,8 @@ async fn run(
     wake: Arc<tokio::sync::Notify>,
     mut checkpoint: Option<i64>,
 ) {
-    let client = match md_moodle::normalize_site(&site.wwwroot).and_then(md_moodle::Client::new) {
+    let client = match md_moodle::normalize_site(&site.wwwroot).and_then(md_moodle::Client::shared)
+    {
         Ok(client) => client,
         Err(_) => return,
     };
@@ -268,6 +269,7 @@ async fn run(
                     &client,
                     token.as_ref().expect("loaded credentials"),
                     site.user_id,
+                    checkpoint,
                 )
                 .await
             }
@@ -378,13 +380,33 @@ async fn run(
         }
     }
 }
+/// Counts plus every popup notification newer than `checkpoint`, paging back at most
+/// `MAX_PAGES` so a burst between polls is not skipped. Beyond that budget the
+/// checkpoint still moves to the newest item, and the overflow is summarised.
 async fn poll(
     client: &md_moodle::Client,
     token: &str,
     user: i64,
+    checkpoint: Option<i64>,
 ) -> Result<(u64, u64, md_moodle::PopupNotifications), md_moodle::Error> {
     let notifications = client.unread_notifications(token, user).await?;
     let conversations = client.unread_conversations(token, user).await?;
-    let items = client.popup_notifications(token, user).await?;
+    let mut items = client.popup_notifications(token, user, 0).await?;
+    let mut page = items.notifications.len();
+    let mut pages = 1;
+    while pages < md_notifier::MAX_PAGES
+        && md_notifier::needs_next_page(
+            checkpoint,
+            &items.notifications[items.notifications.len() - page..],
+            md_moodle::POPUP_PAGE,
+        )
+    {
+        let next = client
+            .popup_notifications(token, user, items.notifications.len())
+            .await?;
+        page = next.notifications.len();
+        pages += 1;
+        items.notifications.extend(next.notifications);
+    }
     Ok((notifications, conversations, items))
 }

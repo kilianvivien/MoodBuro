@@ -105,6 +105,8 @@ export function noteText(
       return t.web(label);
     case "web-empty":
       return t.webEmpty(label);
+    case "web-declined":
+      return t.webDeclined(label);
     case "web-unavailable":
       return t.webUnavailable;
     case "web-limited":

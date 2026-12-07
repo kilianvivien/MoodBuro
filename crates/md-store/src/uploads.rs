@@ -19,7 +19,7 @@ pub struct DraftUpload {
 }
 impl Store {
     pub fn draft_uploads(&self) -> rusqlite::Result<Vec<DraftUpload>> {
-        let mut stmt=self.0.prepare("SELECT u.id,u.site_id,u.user_id,u.course_id,u.assignment_id,u.module_id,u.filename,u.bytes,u.sha256,u.state,u.created_at,u.draft_id FROM draft_uploads u JOIN sites s ON s.id=u.site_id AND s.user_id=u.user_id ORDER BY u.created_at DESC,u.rowid DESC LIMIT 100")?;
+        let mut stmt=self.0.prepare_cached("SELECT u.id,u.site_id,u.user_id,u.course_id,u.assignment_id,u.module_id,u.filename,u.bytes,u.sha256,u.state,u.created_at,u.draft_id FROM draft_uploads u JOIN sites s ON s.id=u.site_id AND s.user_id=u.user_id ORDER BY u.created_at DESC,u.rowid DESC LIMIT 100")?;
         let rows = stmt.query_map([], |r| {
             Ok(DraftUpload {
                 id: r.get(0)?,

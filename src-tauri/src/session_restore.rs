@@ -265,7 +265,7 @@ pub fn loaded(app: &AppHandle, id: &str, base: &Url, url: &Url) {
                 md_secrets::get(&id, Kind::Token).map_err(|_| md_moodle::Error::InvalidToken)?;
             let private =
                 md_secrets::get(&id, Kind::Private).map_err(|_| md_moodle::Error::WebServices)?;
-            let client = Client::new(base.clone())?;
+            let client = Client::shared(base.clone())?;
             if client.site_info(&token).await?.userid != site.user_id {
                 return Err(md_moodle::Error::InvalidToken);
             }

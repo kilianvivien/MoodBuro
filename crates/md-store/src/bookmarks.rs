@@ -12,7 +12,7 @@ pub struct Bookmark {
 }
 impl Store {
     pub fn bookmarks(&self) -> rusqlite::Result<Vec<Bookmark>> {
-        let mut stmt = self.0.prepare("SELECT b.id,b.site_id,b.user_id,b.name,b.path,b.icon FROM bookmarks b JOIN sites s ON s.id=b.site_id AND s.user_id=b.user_id ORDER BY b.rowid")?;
+        let mut stmt = self.0.prepare_cached("SELECT b.id,b.site_id,b.user_id,b.name,b.path,b.icon FROM bookmarks b JOIN sites s ON s.id=b.site_id AND s.user_id=b.user_id ORDER BY b.rowid")?;
         let rows = stmt.query_map([], |r| {
             Ok(Bookmark {
                 id: r.get(0)?,

@@ -28,6 +28,29 @@ pub fn batch(previous: Option<i64>, items: &[PopupNotification]) -> Batch<'_> {
     Batch { checkpoint, alerts }
 }
 
+/// Pages fetched per poll at most: with a 20-item page, the 100 notifications the
+/// local cache keeps per organisation.
+pub const MAX_PAGES: usize = 5;
+
+/// Whether a full page, newest first, may still be followed by unseen items: the
+/// oldest item on it is newer than the checkpoint. The first poll (no checkpoint) only
+/// seeds, so it never pages.
+pub fn needs_next_page(
+    previous: Option<i64>,
+    page: &[PopupNotification],
+    page_size: usize,
+) -> bool {
+    let Some(previous) = previous else {
+        return false;
+    };
+    page.len() >= page_size
+        && page
+            .iter()
+            .map(|item| item.id)
+            .min()
+            .is_some_and(|oldest| oldest > previous)
+}
+
 pub fn retry_seconds(failures: u32) -> u64 {
     DEFAULT_POLL_SECONDS
         .saturating_mul(1_u64 << failures.min(4))
@@ -56,6 +79,27 @@ mod tests {
         assert_eq!(batch(Some(8), &next).alerts.len(), 1);
         assert_eq!(batch(Some(9), &[]).checkpoint, 9);
         assert!(batch(Some(9), &[item(10, true)]).alerts.is_empty());
+    }
+    #[test]
+    fn pages_only_while_a_full_page_is_all_unseen() {
+        let page: Vec<_> = (81..=100).rev().map(|id| item(id, false)).collect();
+        // Seeding never pages.
+        assert!(!needs_next_page(None, &page, 20));
+        // Every item is newer than the checkpoint: more may be waiting.
+        assert!(needs_next_page(Some(50), &page, 20));
+        // The checkpoint is on this page, or just below it: caught up.
+        assert!(!needs_next_page(Some(85), &page, 20));
+        // The checkpoint sits just below the page: one more (cheap) page confirms it.
+        assert!(needs_next_page(Some(80), &page, 20));
+        // A short page is the end of the list.
+        assert!(!needs_next_page(Some(1), &page[..19], 20));
+        assert!(!needs_next_page(Some(1), &[], 20));
+        // Alerts across pages: every unseen item, sorted, once.
+        let mut all = page.clone();
+        all.extend((61..=80).rev().map(|id| item(id, false)));
+        let caught_up = batch(Some(60), &all);
+        assert_eq!(caught_up.alerts.len(), 40);
+        assert_eq!(caught_up.checkpoint, 100);
     }
     #[test]
     fn backoff_is_bounded_and_resets() {

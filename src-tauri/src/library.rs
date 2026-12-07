@@ -39,14 +39,14 @@ pub(crate) fn session(
 ) -> Result<
     (
         md_store::Site,
-        Client,
+        std::sync::Arc<Client>,
         impl std::ops::Deref<Target = String>,
     ),
     String,
 > {
     let site = site(app, id)?;
     let base = normalize_site(&site.wwwroot).map_err(|e| e.to_string())?;
-    let client = Client::new(base).map_err(|e| e.to_string())?;
+    let client = Client::shared(base).map_err(|e| e.to_string())?;
     let token = md_secrets::get(id, md_secrets::Kind::Token)
         .map_err(|_| "Reconnect this organisation in Settings to restore its credentials.")?;
     Ok((site, client, token))

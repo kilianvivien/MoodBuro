@@ -125,7 +125,7 @@ describe("assistant panel states", () => {
   });
   it("words each confirmation for what it will actually do", () => {
     const ask = (
-      kind: "save-file" | "reminder",
+      kind: "save-file" | "reminder" | "web-search",
       detail: string | null,
       locale: "en" | "fr" = "en",
     ) =>
@@ -153,6 +153,14 @@ describe("assistant panel states", () => {
     expect(ask("reminder", "hour")).toContain("1 hour before this deadline?");
     expect(ask("reminder", "day")).toContain("24 hours before this deadline?");
     expect(ask("reminder", "day", "fr")).toContain("24 heures avant");
+    // A web search with Moodle context attached shows the exact query first.
+    const search = ask("web-search", null);
+    expect(search).toContain("Send this web search?");
+    expect(search).toContain("notes.pdf");
+    expect(search).toContain(">Don’t Search<");
+    expect(ask("web-search", null, "fr")).toContain(
+      "Lancer cette recherche Web",
+    );
   });
   it("offers suggestions only in an empty conversation, and file chips say what they do", () => {
     const empty = render({ suggestions: ["What is due this week?"] });
@@ -343,8 +351,10 @@ describe("web search", () => {
     expect(fr).toContain("Ouvrir dans le navigateur");
     expect(fr).toContain("Recherche sur le Web");
   });
-  it("words empty, unavailable and rate-limited searches", () => {
-    const notes = (code: "web-empty" | "web-unavailable" | "web-limited") =>
+  it("words empty, declined, unavailable and rate-limited searches", () => {
+    const notes = (
+      code: "web-empty" | "web-declined" | "web-unavailable" | "web-limited",
+    ) =>
       render({
         entries: [
           {
@@ -357,6 +367,7 @@ describe("web search", () => {
     expect(notes("web-empty")).toContain("found no pages to cite");
     expect(notes("web-unavailable")).toContain("Web search was unavailable");
     expect(notes("web-limited")).toContain("rate limited");
+    expect(notes("web-declined")).toContain("Web search not sent");
   });
   it("says in an empty conversation that web search is on", () => {
     expect(render({ webSearch: true })).toContain("Web search is on");

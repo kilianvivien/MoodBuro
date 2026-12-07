@@ -535,10 +535,11 @@ struct Step<'a> {
 struct Confirmation<'a> {
     request: &'a str,
     id: &'a str,
-    /// `mark-read`, `save-file` or `reminder`: the shell words the question.
+    /// `mark-read`, `save-file`, `reminder` or `web-search`: the shell words the question.
     kind: &'static str,
     site: &'a str,
-    /// Always from this account's cached data, never the model's wording.
+    /// From this account's cached data, never the model's wording; for `web-search`,
+    /// the exact query that would be sent, so the user can check it.
     subject: &'a str,
     /// `day` or `hour` for a reminder; a size in bytes for a file.
     detail: Option<String>,
@@ -709,6 +710,7 @@ pub async fn send(app: &AppHandle, prompt: Prompt) -> Result<Vec<Entry>, String>
             searches: 0,
             pages: Vec::new(),
         }),
+        moodle: context.is_some(),
     };
     let outcome = run
         .converse(
@@ -1167,6 +1169,8 @@ struct Run<'a> {
     writes: usize,
     /// Present only when the user turned web search on (Mistral).
     web: Option<WebSearch<'a>>,
+    /// Moodle context is attached to this turn.
+    moodle: bool,
 }
 /// What a turn needs to run separate web search requests.
 struct WebSearch<'a> {
@@ -1322,11 +1326,7 @@ impl Run<'_> {
             if let Err(error) = self.current() {
                 return Some(json!({ "error": error }));
             }
-            return tokio::select! {
-                biased;
-                () = cancelled(cancel) => None,
-                result = self.search_web(&query) => Some(result),
-            };
+            return self.search_web(&query, cancel).await;
         }
         let site = match self.site() {
             Ok(site) => site.clone(),
@@ -1372,18 +1372,52 @@ impl Run<'_> {
     }
     /// One public web search as a separate request holding only `query`. Results reach
     /// the model as untrusted text with turn-local `[web:N]` markers.
-    async fn search_web(&mut self, query: &str) -> Value {
+    ///
+    /// With Moodle context attached the model has read Moodle data, so the query it wrote
+    /// could carry some of it: the user sees the exact query and approves it first.
+    async fn search_web(
+        &mut self,
+        query: &str,
+        cancel: &mut watch::Receiver<bool>,
+    ) -> Option<Value> {
         let Some(web) = self.web.as_mut() else {
-            return self.refused();
+            return Some(self.refused());
         };
         if web.searches >= MAX_SEARCHES {
-            return json!({"error": "The web search limit for this answer is reached. Answer with what you found."});
+            return Some(
+                json!({"error": "The web search limit for this answer is reached. Answer with what you found."}),
+            );
         }
         web.searches += 1;
         let (client, key, model) = (web.client, web.key, web.model);
-        self.step("web");
         let label = Some(query.to_owned());
-        let reply = match client.search(key, model, query).await {
+        if self.moodle {
+            let site = self.site?;
+            if !self.ask(site, "web-search", query, None, cancel).await? {
+                self.notes.push(Note::plain("web-declined", label));
+                return Some(
+                    json!({"status": "The user declined this web search. Do not search again; answer without it."}),
+                );
+            }
+            if let Err(error) = self.current() {
+                return Some(json!({ "error": error }));
+            }
+        }
+        self.step("web");
+        let reply = tokio::select! {
+            biased;
+            () = cancelled(cancel) => return None,
+            reply = client.search(key, model, query) => reply,
+        };
+        Some(self.web_results(query, label, reply))
+    }
+    fn web_results(
+        &mut self,
+        query: &str,
+        label: Option<String>,
+        reply: Result<md_assistant::Reply, md_assistant::Error>,
+    ) -> Value {
+        let reply = match reply {
             Ok(reply) => reply,
             Err(md_assistant::Error::Quota) => {
                 self.notes.push(Note::plain("web-limited", label));

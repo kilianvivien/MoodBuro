@@ -358,6 +358,7 @@ export type AssistantNoteCode =
   | "stopped"
   | "web"
   | "web-empty"
+  | "web-declined"
   | "web-unavailable"
   | "web-limited";
 /** What the assistant looked up or did; worded by the shell. */
@@ -407,7 +408,7 @@ export type AssistantStep =
 export interface AssistantConfirmation {
   request: string;
   id: string;
-  kind: "mark-read" | "save-file" | "reminder";
+  kind: "mark-read" | "save-file" | "reminder" | "web-search";
   site: string;
   subject: string;
   /** `day` or `hour` for a reminder; a size in bytes for a file. */
