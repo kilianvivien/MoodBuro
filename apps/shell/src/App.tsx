@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useReducer,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   desktop,
@@ -64,7 +57,20 @@ type Removal = { name: string | undefined } | { error: string };
 export default function App() {
   const { sites, active, refresh, select } = useSites();
   const settings = useSettings();
-  const assistant = useAssistant();
+  // Only what the shell renders: the panel width changes every frame while the
+  // separator is dragged, and is written to the DOM below without a re-render.
+  const assistantOpen = useAssistant((state) => state.panel.open);
+  const assistantError = useAssistant((state) => state.error);
+  const loadAssistant = useAssistant((state) => state.load);
+  const shell = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const apply = (width: number) =>
+      shell.current?.style.setProperty("--assistant-width", `${width}px`);
+    apply(useAssistant.getState().panel.width);
+    return useAssistant.subscribe((state, previous) => {
+      if (state.panel.width !== previous.panel.width) apply(state.panel.width);
+    });
+  }, []);
   // Bumped whenever the panel should take keyboard focus.
   const [assistantFocus, setAssistantFocus] = useState(0);
   // The panel is playing its exit; Rust widens the Moodle view once it is done.
@@ -511,7 +517,7 @@ export default function App() {
   const onLaunch = useEffectEvent(async (cancelled: () => boolean) => {
     // Load the language before the first view renders, without delaying sites.
     const settingsLoaded = settings.load();
-    void assistant.load();
+    void loadAssistant();
     try {
       await refresh();
     } catch (cause) {
@@ -636,16 +642,10 @@ export default function App() {
   return (
     <I18nProvider locale={locale}>
       <div
+        ref={shell}
         className="app"
         data-native={desktop || undefined}
-        data-assistant={assistant.panel.open || undefined}
-        style={
-          assistant.panel.open
-            ? ({
-                "--assistant-width": `${assistant.panel.width}px`,
-              } as CSSProperties)
-            : undefined
-        }
+        data-assistant={assistantOpen || undefined}
       >
         <Sidebar
           sites={sites}
@@ -669,7 +669,7 @@ export default function App() {
         <Toolbar
           view={view}
           site={site}
-          error={error ?? assistant.error}
+          error={error ?? assistantError}
           recovery={recoveries.find((r) => r.siteId === active)}
           canLeave={view !== "onboarding" || sites.length > 0}
           onNav={(action: NavAction) => void ipc.nav(action).catch(failed)}
@@ -678,7 +678,7 @@ export default function App() {
             useAssistant.setState({ error: null });
           }}
           onAssistant={ready ? () => void toggleAssistant() : undefined}
-          assistantOpen={assistant.panel.open && !assistantClosing}
+          assistantOpen={assistantOpen && !assistantClosing}
           onLeave={leave}
           downloadFeedback={
             sites.some(
@@ -887,7 +887,7 @@ export default function App() {
             />
           )}
         </main>
-        {ready && assistant.panel.open && (
+        {ready && assistantOpen && (
           <AssistantPanel
             site={site}
             focus={assistantFocus}

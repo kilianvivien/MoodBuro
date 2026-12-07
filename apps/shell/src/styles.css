@@ -1411,16 +1411,6 @@ ol {
   color: var(--label-2);
   font-size: var(--text-small);
 }
-.form-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
-}
-.form-actions .field-message {
-  margin: 0;
-}
 .progress {
   margin-top: 18px;
   padding: 12px 14px;
@@ -2836,14 +2826,6 @@ div.assistant-text {
 .week-review-controls > .button {
   margin-left: auto;
 }
-.week-export > .button {
-  margin-left: 0;
-}
-.week-export-hint {
-  flex: 1 1 16em;
-  font-size: var(--text-caption);
-  color: var(--label-2);
-}
 .week-picker {
   min-width: 12em;
   max-width: 18em;
@@ -2874,11 +2856,6 @@ div.assistant-text {
   display: flex;
   flex-direction: column;
   gap: 12px;
-}
-.week-footnote {
-  margin: 0 2px;
-  font-size: var(--text-caption);
-  color: var(--label-2);
 }
 .week-calendar {
   --week-hour: 56px;

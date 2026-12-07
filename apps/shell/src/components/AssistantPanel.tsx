@@ -38,6 +38,7 @@ import {
   type Course,
   type Site,
 } from "../ipc";
+import { useShallow } from "zustand/react/shallow";
 import { useAssistant } from "../stores/assistant";
 import {
   contextFrom,
@@ -628,7 +629,15 @@ function Conversation({
   onClose: () => void;
 }) {
   const { t } = useI18n();
-  const { provider, hasKey, consent, webSearch } = useAssistant();
+  // Not the panel width: it changes every frame while the separator is dragged.
+  const { provider, hasKey, consent, webSearch } = useAssistant(
+    useShallow(({ provider, hasKey, consent, webSearch }) => ({
+      provider,
+      hasKey,
+      consent,
+      webSearch,
+    })),
+  );
   const siteId = site?.id ?? null;
   const userId = site?.userId ?? null;
   const [entries, setEntries] = useState<AssistantEntry[]>([]);

@@ -36,8 +36,6 @@ const en = {
     loading: "Loading…",
     refreshFailed: (site: string) =>
       `${site} could not be refreshed. The saved list is shown.`,
-    previewOnly:
-      "Browser preview with sample data. Connect an organisation in the desktop app to see your own.",
   },
   inbox: {
     title: "Notifications",
@@ -367,7 +365,6 @@ const en = {
     emptyTitle: "No timetable for this week",
     emptyHint: "In Moodle, right-click a timetable PDF › Open as Timetable.",
     findInMoodle: "Find a Timetable in Moodle",
-    fetching: "Fetching the timetable…",
     reading: "Reading the timetable…",
     add: "Add Week",
     update: "Update Week",
@@ -387,7 +384,6 @@ const en = {
       "The new timetable no longer matches some of your choices. Review them again.",
     review: (count: number) =>
       `${formatNumber("en", count)} ${plural("en", count) === "one" ? "choice" : "choices"} to review`,
-    reviewNext: "Review Next",
     diff: (moved: number, added: number, removed: number, changed: number) =>
       [
         moved && `${moved} moved`,
@@ -439,7 +435,6 @@ const en = {
               : `${count} Sessions`
         }`,
       excluded: "Not in your week",
-      include: "Include",
     },
     cohort: "Cohort",
     cohorts: {
@@ -458,7 +453,6 @@ const en = {
     synced: "Synced with Calendar",
     syncDone: (count: number) =>
       `${count} ${count === 1 ? "session" : "sessions"} in Calendar › Emploi du temps. Saved weeks now stay in sync.`,
-    addToCalendar: "Add to Calendar…",
     exporting: "Exporting…",
     exported: (filename: string) =>
       `Saved in Moodle › Calendriers: ${filename}.`,
@@ -476,9 +470,7 @@ const en = {
       description:
         "Weekly timetable PDFs from your school’s Moodle, read on this Mac and saved in Agenda.",
       cohort: "Default cohort",
-      cohortHint: "Used for new weeks. Each saved week keeps its own choices.",
       prefix: "Exported event prefix",
-      prefixHint: "Added before each session title in exported calendars.",
       alarm: "Calendar alert",
       alarmHint:
         "Adds an alert to timed sessions in Apple Calendar and exported calendar files.",
@@ -1067,8 +1059,6 @@ const fr: Messages = {
     loading: "Chargement…",
     refreshFailed: (site: string) =>
       `Impossible d’actualiser ${site}. La liste enregistrée est affichée.`,
-    previewOnly:
-      "Aperçu dans le navigateur avec des données d’exemple. Connectez une organisation dans l’app de bureau pour voir les vôtres.",
   },
   inbox: {
     title: "Notifications",
@@ -1417,7 +1407,6 @@ const fr: Messages = {
     emptyHint:
       "Dans Moodle, faites un clic droit sur un emploi du temps PDF et choisissez « Ouvrir comme emploi du temps ». Les semaines enregistrées restent ici, même hors ligne.",
     findInMoodle: "Trouver un emploi du temps dans Moodle",
-    fetching: "Récupération de l’emploi du temps…",
     reading: "Lecture de l’emploi du temps…",
     add: "Ajouter la semaine",
     update: "Mettre à jour la semaine",
@@ -1437,7 +1426,6 @@ const fr: Messages = {
       "Le nouvel emploi du temps ne correspond plus à certains de vos choix. Vérifiez-les à nouveau.",
     review: (count: number) =>
       `${formatNumber("fr", count)} ${plural("fr", count) === "one" ? "choix" : "choix"} à vérifier`,
-    reviewNext: "Vérifier le suivant",
     diff: (moved: number, added: number, removed: number, changed: number) =>
       [
         moved && `${moved} ${moved > 1 ? "déplacées" : "déplacée"}`,
@@ -1489,7 +1477,6 @@ const fr: Messages = {
               : `à ${count} séances`
         }`,
       excluded: "Hors de votre semaine",
-      include: "Inclure",
     },
     cohort: "Cohorte",
     cohorts: {
@@ -1508,7 +1495,6 @@ const fr: Messages = {
     synced: "Synchronisé avec Calendrier",
     syncDone: (count: number) =>
       `${count} ${count > 1 ? "séances" : "séance"} dans Calendrier › Emploi du temps. Les semaines enregistrées restent synchronisées.`,
-    addToCalendar: "Ajouter à Calendrier…",
     exporting: "Exportation…",
     exported: (filename: string) =>
       `Enregistré dans Moodle › Calendriers\u00a0: ${filename}.`,
@@ -1528,11 +1514,7 @@ const fr: Messages = {
       description:
         "Les emplois du temps PDF hebdomadaires du Moodle de votre école, lus sur ce Mac et enregistrés dans l’agenda.",
       cohort: "Cohorte par défaut",
-      cohortHint:
-        "Utilisée pour les nouvelles semaines. Chaque semaine enregistrée garde ses propres choix.",
       prefix: "Préfixe des évènements exportés",
-      prefixHint:
-        "Ajouté devant le titre de chaque séance dans les calendriers exportés.",
       alarm: "Alerte du calendrier",
       alarmHint:
         "Ajoute une alerte aux séances avec horaire dans Calendrier Apple et dans les fichiers exportés.",

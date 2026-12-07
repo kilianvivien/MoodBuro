@@ -853,12 +853,6 @@ impl Store {
         tx.commit()?;
         self.settings()
     }
-    pub fn set_appearance(&self, appearance: Appearance) -> rusqlite::Result<Settings> {
-        self.set_preferences(Change {
-            appearance: Some(appearance),
-            ..Default::default()
-        })
-    }
     pub fn update(&self, site: &Site) -> rusqlite::Result<()> {
         let tx = self.0.unchecked_transaction()?;
         // A different account must start with a fresh, silent notification seed.
@@ -992,7 +986,12 @@ mod lifecycle_tests {
         {
             let store = Store::open(&path).unwrap();
             assert_eq!(store.settings().unwrap().appearance, Appearance::System);
-            store.set_appearance(Appearance::Dark).unwrap();
+            store
+                .set_preferences(Change {
+                    appearance: Some(Appearance::Dark),
+                    ..Default::default()
+                })
+                .unwrap();
             assert_eq!(store.sites().unwrap()[0].name, "Original");
         }
         let store = Store::open(&path).unwrap();
@@ -1066,7 +1065,12 @@ mod language_tests {
                 ..Default::default()
             })
             .unwrap();
-        let settings = store.set_appearance(Appearance::Dark).unwrap();
+        let settings = store
+            .set_preferences(Change {
+                appearance: Some(Appearance::Dark),
+                ..Default::default()
+            })
+            .unwrap();
         assert_eq!(settings.language, Language::Fr);
         let settings = store
             .set_preferences(Change {

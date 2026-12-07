@@ -3,45 +3,60 @@ import { version as appVersion } from "../../package.json";
 import { updates, type UpdateStatus } from "../ipc";
 import { useI18n } from "../i18n/context";
 import { Switch } from "./ui";
+const busyPhase = (phase: string) =>
+  ["checking", "downloading", "installing"].includes(phase);
+const same = (a: UpdateStatus | null, b: UpdateStatus) =>
+  a !== null &&
+  (Object.keys(b) as (keyof UpdateStatus)[]).every((key) => a[key] === b[key]);
+
 export function Updates() {
   const { t } = useI18n();
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  // Restarted by each action, so progress shows at once after Check Now.
+  const [poll, setPoll] = useState(0);
   useEffect(() => {
     let alive = true;
+    let timer = 0;
+    // Every second while an update is in progress (for its progress bar), and
+    // only now and then otherwise; an unchanged status does not re-render.
     const refresh = () => {
       void updates
         .status()
-        .then((s) => {
-          if (alive) setStatus(s);
+        .then((next) => {
+          if (!alive) return;
+          setStatus((current) => (same(current, next) ? current : next));
+          timer = window.setTimeout(
+            refresh,
+            busyPhase(next.phase) ? 1000 : 10000,
+          );
         })
         .catch(() => {
-          if (alive) setFailed(true);
+          if (!alive) return;
+          setFailed(true);
+          timer = window.setTimeout(refresh, 10000);
         });
     };
     refresh();
-    const timer = window.setInterval(refresh, 1000);
     return () => {
       alive = false;
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [poll]);
   async function action(fn: () => Promise<void>) {
     setBusy(true);
     setFailed(false);
     try {
       await fn();
-      setStatus(await updates.status());
     } catch {
       setFailed(true);
     } finally {
       setBusy(false);
+      setPoll((n) => n + 1);
     }
   }
-  const working =
-    busy ||
-    ["checking", "downloading", "installing"].includes(status?.phase ?? "");
+  const working = busy || busyPhase(status?.phase ?? "");
   const phases = t.updates.phases;
   const phase = status?.phase ?? "idle";
   return (
