@@ -975,6 +975,12 @@ ol {
 }
 .button.small.icon {
   width: 22px;
+  /* .button.small comes later with side padding, which would leave a 6px box. */
+  padding: 0;
+}
+/* A glyph keeps its size when a row is tight; the label beside it truncates. */
+.button > svg {
+  flex-shrink: 0;
 }
 .button[aria-pressed="true"] {
   color: var(--accent);
@@ -1750,6 +1756,9 @@ ol {
   color: var(--label-2);
   line-height: 1.45;
 }
+.briefing-sources p {
+  margin: 0;
+}
 
 /* ---------- Local views: Inbox, Courses, Agenda, Downloads ---------- */
 
@@ -1962,8 +1971,14 @@ ol {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+/* "jusqu’à 12:00" needs more room than "until 12:00"; on one line either way,
+   so a row stays two lines high. */
+:lang(fr) .event-time {
+  width: 78px;
+}
 .event-time span {
   display: block;
+  white-space: nowrap;
   font-size: var(--text-caption);
   font-weight: 400;
   color: var(--label-2);
@@ -3490,8 +3505,11 @@ div.assistant-text {
   top: 0;
   z-index: 1;
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  /* One row: a wrapped row would leave a lone tab below the others. A very
+     narrow window scrolls the row instead. */
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 0 0 12px;
   background: var(--window);
   border-bottom: 1px solid var(--separator);
@@ -3500,13 +3518,14 @@ div.assistant-text {
   appearance: none;
   -webkit-appearance: none;
   display: flex;
-  flex: 1 1 80px;
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 5px;
   min-height: 58px;
-  padding: 8px;
+  padding: 8px 6px;
+  white-space: nowrap;
   border: 0;
   border-radius: var(--radius-m);
   background: transparent;

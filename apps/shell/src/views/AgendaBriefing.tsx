@@ -104,24 +104,27 @@ export function AgendaBriefing({
     });
   return (
     <>
-      <p className="section-footnote">{t.agenda.timeZone(PARIS)}</p>
-      {sites.map(({ id, name }) => {
-        const last = refreshed.find((entry) => entry.siteId === id);
-        return (
-          <p className="section-footnote" key={id}>
-            {last
-              ? copy.checked(
-                  name,
-                  date(new Date(last.refreshedAt * 1000), {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                    timeZone: PARIS,
-                  }),
-                )
-              : copy.noDeadlinesCache(name)}
-          </p>
-        );
-      })}
+      {/* One compact block: where times come from and how fresh each site is. */}
+      <div className="section-footnote briefing-sources">
+        <p>{t.agenda.timeZone(PARIS)}</p>
+        {sites.map(({ id, name }) => {
+          const last = refreshed.find((entry) => entry.siteId === id);
+          return (
+            <p key={id}>
+              {last
+                ? copy.checked(
+                    name,
+                    date(new Date(last.refreshedAt * 1000), {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: PARIS,
+                    }),
+                  )
+                : copy.noDeadlinesCache(name)}
+            </p>
+          );
+        })}
+      </div>
       {reads.some(({ result }) => result === null) && (
         <Notice tone="error">{t.agenda.sessionsFailed}</Notice>
       )}
