@@ -619,6 +619,48 @@
         ],
         "calendar_sha256": "6f503d9196ee04face0f59dfb33c71f3a4897e48cb99e1fa20fa08583e5e0f73"
       }
+    },
+    "Edt du 14.12.2026 au 18.12.2026.pdf": {
+      "ALL": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-a7119bda70e858e3",
+          "edt-insp-1ebf94e60f9ba034",
+          "edt-insp-8e31d786d242b63c",
+          "edt-insp-4c4c4ca19375ce5a"
+        ],
+        "calendar_sha256": "7973501f83af41ad06500239487b47612b9a67ec9baa756df71a979659285a32"
+      },
+      "FI": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-a7119bda70e858e3",
+          "edt-insp-1ebf94e60f9ba034",
+          "edt-insp-8e31d786d242b63c",
+          "edt-insp-4c4c4ca19375ce5a"
+        ],
+        "calendar_sha256": "7973501f83af41ad06500239487b47612b9a67ec9baa756df71a979659285a32"
+      },
+      "CIL": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-a7119bda70e858e3",
+          "edt-insp-1ebf94e60f9ba034",
+          "edt-insp-8e31d786d242b63c",
+          "edt-insp-4c4c4ca19375ce5a"
+        ],
+        "calendar_sha256": "7973501f83af41ad06500239487b47612b9a67ec9baa756df71a979659285a32"
+      },
+      "OFF": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-a7119bda70e858e3",
+          "edt-insp-1ebf94e60f9ba034",
+          "edt-insp-8e31d786d242b63c",
+          "edt-insp-4c4c4ca19375ce5a"
+        ],
+        "calendar_sha256": "7973501f83af41ad06500239487b47612b9a67ec9baa756df71a979659285a32"
+      }
     }
   }
 }

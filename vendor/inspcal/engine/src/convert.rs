@@ -17,7 +17,7 @@ use crate::py::civil::Date;
 use crate::py::text;
 use crate::review::clean_timetable;
 use crate::rooms;
-use crate::selection::{group_details, keeps_half_promotion, rotation_label, select_groups, Choices};
+use crate::selection::{group_details, group_series, keeps_half_promotion, rotation_label, select_groups, Choices};
 use crate::timetable::{truthy, Event, Timetable};
 
 const MAX_UPLOAD_FILES: usize = 8;
@@ -494,6 +494,25 @@ fn respond(
     let sessions = |wanted: &str| -> Vec<Value> {
         events().filter(|event| truthy(event.raw.get(wanted))).map(Event::to_json).collect()
     };
+    // A session printed once per group offers every group of its series, each
+    // with its own day and hours; the engine keeps only the chosen one.
+    let mut series: Map<String, Value> = Map::new();
+    for table in &selected {
+        for found in group_series(&table.events) {
+            let details: Vec<Value> = found
+                .members
+                .iter()
+                .map(|(event, group)| {
+                    let mut group = group.clone();
+                    group.insert("date".to_owned(), json!(event.date.iso()));
+                    Value::Object(group)
+                })
+                .collect();
+            for (event, _) in &found.members {
+                series.insert(event.uid(), json!({"key": found.key, "details": details}));
+            }
+        }
+    }
     let group_sessions: Vec<Value> = events()
         .filter(|event| keeps_half_promotion(event, &options.choices))
         .filter_map(|event| {
@@ -503,6 +522,10 @@ fn respond(
             }
             let mut session = event.to_json();
             session["raw"]["group_details"] = json!(details);
+            if let Some(found) = series.get(&event.uid()) {
+                session["raw"]["group_details"] = found["details"].clone();
+                session["raw"]["group_series"] = found["key"].clone();
+            }
             if let Some(rotation) = rotation_label(event) {
                 session["raw"]["rotation"] = json!(rotation);
             }
@@ -872,6 +895,74 @@ mod tests {
             assert_eq!(cancelled[0]["title"], dropped);
             assert_eq!(cancelled[0]["date"], "2026-09-10");
         }
+    }
+
+    #[test]
+    fn one_answer_keeps_only_the_chosen_group_of_a_series() {
+        let mut reader = |_: &[u8], file: &str| {
+            let rows: [&[&str]; 5] = [
+                &["18/12", "08h30", "10h00", "1ère représentation théâtrale", "", "Groupe 1", "C303", "", "Autres"],
+                &["18/12", "11h00", "12h30", "2ème représentation théâtrale", "", "Groupe 2", "C303", "", "Autres"],
+                &["18/12", "12h45", "14h15", "Table ronde", "", "FI-CIL-OFF 2026-2028", "Amphi", "", "Autres"],
+                &["18/12", "15h15", "16h45", "3ème représentation théâtrale", "", "Groupe 3", "C303", "", "Autres"],
+                // Same title, another module: not part of the series.
+                &["17/12", "15h15", "16h45", "4ème représentation théâtrale", "", "Groupe 4", "C303", "", "Droit"],
+            ];
+            Ok(document_of(file, vec![page_of(&HEADERS, &rows)]))
+        };
+        let first: Value = serde_json::from_str(&convert(
+            "{}",
+            &[pdf("Edt du 14.12.2026 au 18.12.2026.pdf")],
+            &mut reader,
+            1_788_000_000,
+        ))
+        .unwrap();
+        let body = &first["body"];
+        let sessions = body["group_sessions"].as_array().unwrap();
+        assert_eq!(sessions.len(), 4);
+        let linked: Vec<&Value> =
+            sessions.iter().filter(|session| session["raw"]["group_series"].is_string()).collect();
+        assert_eq!(linked.len(), 3);
+        assert!(linked.iter().all(|session| session["raw"]["group_series"] == linked[0]["raw"]["group_series"]));
+        let labels: Vec<&str> = linked[0]["raw"]["group_details"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["label"].as_str().unwrap())
+            .collect();
+        assert_eq!(labels, ["Groupe 1", "Groupe 2", "Groupe 3"]);
+        assert_eq!(linked[0]["raw"]["group_details"][1]["date"], "2026-12-18");
+        // The parsed timetable itself is untouched: the series is a review aid.
+        assert!(body["parsed"][0]["timetable"]["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|e| e["raw"]["group_series"].is_null()));
+        let uid = |title: &str| {
+            linked.iter().find(|session| session["title"] == title).unwrap()["uid"].as_str().unwrap().to_owned()
+        };
+        let reviewed = |choices: Value| {
+            let (status, reviewed) =
+                run(json!({"timetables": body["parsed"].to_string(), "group_choices": choices.to_string()}), &[]);
+            assert_eq!(status, 200);
+            let mut titles: Vec<String> = reviewed["timetable"]["events"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|event| event["title"].as_str().unwrap().to_owned())
+                .collect();
+            titles.sort();
+            titles
+        };
+        let expected = ["2ème représentation théâtrale", "4ème représentation théâtrale", "Table ronde"];
+        // Answered on a sibling's session, on its own, or on all three alike.
+        assert_eq!(reviewed(json!({uid("1ère représentation théâtrale"): "Groupe 2"})), expected);
+        assert_eq!(reviewed(json!({uid("2ème représentation théâtrale"): "Groupe 2"})), expected);
+        let all: Map<String, Value> =
+            linked.iter().map(|s| (s["uid"].as_str().unwrap().to_owned(), json!("Groupe 2"))).collect();
+        assert_eq!(reviewed(Value::Object(all)), expected);
+        // Refusing one performance alone keeps the others.
+        assert_eq!(reviewed(json!({uid("3ème représentation théâtrale"): "__exclude__"})).len(), 4);
     }
 
     #[test]
