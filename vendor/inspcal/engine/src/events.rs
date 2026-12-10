@@ -57,7 +57,9 @@ static PAIRED_SUBGROUP_RE: LazyLock<Regex> =
 /// `Groupe B3`: a numbered group within a demi-promo (from 9 November 2026).
 /// `Rôles Conseil de l'UE`: the students playing one side of a simulation
 /// (7–11 December 2026 coaching), each with its own room and coaches.
-static ROLE_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?is)R[ôo]les?\s+\S.*"));
+/// `Simulation 2 Rôles Conseil`: the same, for one of two parallel
+/// simulations (14–18 December 2026 negotiation day).
+static ROLE_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?is)(?:Simulation\s+\d+\s+)?R[ôo]les?\s+\S.*"));
 static HALF_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?i)Groupe\s*[A-Z]\s*\d+"));
 /// `1/2 Promo A - Groupe 1`: the same, spelt out (16 November 2026).
 static HALF_NUMBERED_GROUP_RE: LazyLock<Regex> =
@@ -1312,6 +1314,15 @@ mod tests {
         );
         assert_eq!(cohort_label(&["Groupe 1".into(), "Groupe 3".into()]), Some("Groupe 1 / Groupe 3".into()));
         assert_eq!(cohort_label(&[]), None);
+    }
+
+    #[test]
+    fn simulation_roles_are_group_labels() {
+        assert!(ROLE_GROUP_RE.is_match("Rôles Conseil de l'UE"));
+        assert!(ROLE_GROUP_RE.is_match("Simulation 2 Rôles Commission"));
+        assert!(ROLE_GROUP_RE.is_match("Simulation 1\nRôles\nParlement"));
+        assert!(!ROLE_GROUP_RE.is_match("Simulation 1"));
+        assert!(!ROLE_GROUP_RE.is_match("Mise en situation des rôles"));
     }
 
     #[test]

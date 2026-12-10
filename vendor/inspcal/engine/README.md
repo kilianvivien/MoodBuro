@@ -31,6 +31,15 @@ heading (9–13 November 2026: Friday's role plays for groups 7–12 sit between
 two `1/2 promo B` sessions and mirror Thursday's demi-promo A). The full session title
 appears before its demi-promo heading in the calendar.
 
+A week can also print one activity as separate sessions, one per group:
+`1ère/2ème/3ème représentation théâtrale` for Groupes 1–3 on 18 December 2026,
+or one workshop title for Groupes 1–6 across 14–16 September 2026. Sessions of
+one week with the same title (ignoring a leading ordinal), module and demi-promo,
+each naming a single distinct timed group, form a series. Review offers every
+group of the series on each member (`raw.group_series`, with each group's
+`date`). One answer keeps the chosen group's session and drops the others. The
+parsed PDF is unchanged, and an export without a choice keeps every session.
+
 `src/group-schedules.json` holds group times supplied outside the PDF. Each
 entry must match the session's date, title and printed time window exactly;
 printed group details take precedence. These are offered during review only,

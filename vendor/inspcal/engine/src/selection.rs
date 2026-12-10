@@ -194,6 +194,98 @@ fn excluded_autonomy(events: &[Event], choices: &Choices) -> Vec<String> {
     excluded
 }
 
+/// One activity printed as a separate session per group: `1ère/2ème/3ème
+/// représentation théâtrale` for Groupes 1–3 on 18 December 2026, or the same
+/// workshop title for Groupes 1–6 across 14–16 September 2026. A student is in
+/// one group, so one answer keeps their session and drops the others.
+pub struct GroupSeries<'a> {
+    /// Stable within a parse, shared by every member; the review links on it.
+    pub key: String,
+    /// In the day's order, each with its single printed group.
+    pub members: Vec<(&'a Event, Map<String, Value>)>,
+}
+
+impl GroupSeries<'_> {
+    fn labels(&self) -> Vec<&str> {
+        self.members.iter().filter_map(|(_, group)| text_of(group, "label")).collect()
+    }
+}
+
+/// `1ère représentation théâtrale` and `3ème représentation théâtrale` are one
+/// activity: compare titles without a leading ordinal.
+fn series_stem(title: &str) -> String {
+    static ORDINAL: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\d+\s*(?:er|ere|re|e|eme|nd|nde)\s+").expect("valid ordinal pattern"));
+    ORDINAL.replace(&crate::grid::fold(title), "").into_owned()
+}
+
+/// The single printed group of a session whose Cohorte cell names only it.
+fn single_group(event: &Event) -> Option<Map<String, Value>> {
+    let groups = event.raw.get("group_details")?.as_array()?;
+    let [Value::Object(group)] = &groups[..] else { return None };
+    let label = text_of(group, "label").filter(|label| !label.is_empty())?;
+    let timed =
+        ["start", "end"].iter().all(|key| text_of(group, key).is_some_and(|time| dates::parse_time(time).is_ok()));
+    (timed && event.cohort_label.as_deref() == Some(label)).then(|| group.clone())
+}
+
+/// Sessions of one week that are the same activity for different groups:
+/// same title (bar an ordinal), module and demi-promo, one distinct group
+/// each, and at least two of them.
+pub fn group_series(events: &[Event]) -> Vec<GroupSeries<'_>> {
+    let mut series: Vec<GroupSeries<'_>> = Vec::new();
+    for event in events {
+        let Some(group) = single_group(event) else { continue };
+        let stem = series_stem(&event.title);
+        if stem.is_empty() {
+            continue;
+        }
+        let key = format!(
+            "{}|{}|{}|{stem}",
+            event.week_start.unwrap_or(event.date).iso(),
+            crate::grid::fold(event.module.as_deref().unwrap_or_default()),
+            event.raw.get("half_promotion").and_then(Value::as_str).unwrap_or_default(),
+        );
+        match series.iter_mut().find(|known| known.key == key) {
+            Some(known) => known.members.push((event, group)),
+            None => series.push(GroupSeries { key, members: vec![(event, group)] }),
+        }
+    }
+    series.retain(|candidate| {
+        let labels: Vec<String> = candidate.labels().into_iter().map(crate::grid::fold).collect();
+        labels.len() > 1 && (1..labels.len()).all(|index| !labels[..index].contains(&labels[index]))
+    });
+    for candidate in &mut series {
+        candidate.members.sort_by_key(|(event, _)| (event.date, event.sort_time()));
+    }
+    series
+}
+
+/// Members of a group series whose group is not the one chosen. A member's
+/// own answer wins; an unanswered member follows its siblings when they agree.
+fn excluded_series(events: &[Event], choices: &Choices) -> Vec<String> {
+    let mut excluded = Vec::new();
+    for series in group_series(events) {
+        let labels = series.labels();
+        let answer = |event: &Event| text_of(&choices.groups, &event.uid()).filter(|choice| labels.contains(choice));
+        let mut agreed: Vec<&str> = series.members.iter().filter_map(|(event, _)| answer(event)).collect();
+        agreed.sort_unstable();
+        agreed.dedup();
+        for (event, group) in &series.members {
+            let own = text_of(&choices.groups, &event.uid());
+            let wanted = match own {
+                Some(choice) if labels.contains(&choice) => Some(choice),
+                None if agreed.len() == 1 => Some(agreed[0]),
+                _ => None,
+            };
+            if wanted.is_some_and(|wanted| Some(wanted) != text_of(group, "label")) {
+                excluded.push(event.uid());
+            }
+        }
+    }
+    excluded
+}
+
 /// A copy of `timetables` with the reviewer's choices written in.
 ///
 /// Choosing a group changes an event's title and cohort, and therefore its
@@ -225,6 +317,7 @@ pub fn select_groups(timetables: &[Timetable], choices: &Choices, now: i64) -> R
         let mut kept = Vec::new();
         let mut touched = false;
         let excluded_autonomy = excluded_autonomy(&table.events, choices);
+        let excluded_series = excluded_series(&table.events, choices);
         let picked_sport = table.events.iter().any(|event| choices.sport.contains_key(&event.uid()));
         let kept_sport: Vec<String> = table
             .events
@@ -237,7 +330,10 @@ pub fn select_groups(timetables: &[Timetable], choices: &Choices, now: i64) -> R
         }
         for mut event in std::mem::take(&mut table.events) {
             let uid = event.uid();
-            if !keeps_half_promotion(&event, choices) || excluded_autonomy.contains(&uid) {
+            if !keeps_half_promotion(&event, choices)
+                || excluded_autonomy.contains(&uid)
+                || excluded_series.contains(&uid)
+            {
                 touched = true;
                 continue;
             }

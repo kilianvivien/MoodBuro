@@ -21,6 +21,11 @@ Le DMG universel contient les versions **Apple Silicon et Intel**, avec macOS 12
 
 MoodBuro utilise une **signature ad hoc et n’est pas notarié**. macOS peut demander d’autoriser sa première ouverture dans Réglages Système → Confidentialité et sécurité. Depuis la version 0.2.0, recherchez la mise à jour dans Réglages → Général. Pour une première installation ou depuis une version antérieure, installez le DMG manuellement.
 
+## Correctifs de la version 0.5.1
+
+- Lorsqu’une activité comporte une séance par groupe, l’import de l’emploi du temps propose un seul choix de groupe. Si vous choisissez un groupe, seule sa séance figure dans votre agenda. Sans réponse, toutes les séances sont conservées.
+- Les simulations de négociation qui présentent les rôles sur des lignes distinctes les proposent comme choix de groupe, avec la salle et les accompagnateurs propres à chaque rôle.
+
 ## Nouveautés de la version 0.5.0
 
 - **Recherche Web facultative avec Mistral AI.** Activez **Rechercher sur le Web** dans Réglages › Assistant IA pour que les réponses citent des pages Web publiques. MoodBuro n’envoie que la requête de recherche, sans votre conversation, votre contexte Moodle ni vos clés, et l’affiche sous la réponse. Lorsque du contexte Moodle est joint, vous approuvez d’abord chaque requête.
