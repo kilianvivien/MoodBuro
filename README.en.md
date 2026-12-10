@@ -13,6 +13,11 @@ The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 a
 
 MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
 
+## Fixes in 0.5.1
+
+- Timetable imports now offer a single group choice when an activity lists a separate session for each group. Choosing a group keeps its session in your agenda. Leaving the choice unanswered keeps every session.
+- Negotiation simulations that list roles on separate rows now offer those roles as group choices, with the room and coaches for each role.
+
 ## What’s new in 0.5.0
 
 - **Optional web search with Mistral AI.** Turn on **Search the web** in Settings › AI Assistant to let answers cite public web pages. MoodBuro sends only the search query, without your conversation, Moodle context or keys, and shows it under the answer. When Moodle context is attached, you approve each query first.
