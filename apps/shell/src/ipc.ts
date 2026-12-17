@@ -659,7 +659,12 @@ let demoAssistant: AssistantStatus = {
 };
 const demoModels: Record<AssistantProvider, string[]> = {
   albert: ["openweight-large", "DeepSeek-V4-Flash-0731", "openweight-small"],
-  mistral: ["mistral-small-latest", "mistral-large-4"],
+  mistral: [
+    "mistral-5-flash",
+    "mistral-5-nano",
+    "mistral-large-4",
+    "mistral-small-latest",
+  ],
 };
 const demoChats = new Map<string, AssistantEntry[]>();
 const demoChat = (siteId: string | null) => {

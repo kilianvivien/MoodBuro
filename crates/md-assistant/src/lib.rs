@@ -1056,6 +1056,8 @@ mod tests {
                 {"id": "openweight-medium", "type": "text-generation"},
                 {"id": "embeddings-small", "type": "text-embeddings-inference"},
                 {"id": "mistral-small-latest", "type": "base", "capabilities": {"completion_chat": true}},
+                {"id": "mistral-5-flash", "type": "base", "capabilities": {"completion_chat": true}},
+                {"id": "mistral-5-nano", "type": "base", "capabilities": {"completion_chat": true}},
                 {"id": "mistral-embed", "type": "base", "capabilities": {"completion_chat": false}},
                 {"id": "bad id"},
             ]})))
@@ -1063,7 +1065,12 @@ mod tests {
             .await;
         assert_eq!(
             client.models(KEY).await.unwrap(),
-            ["mistral-small-latest", "openweight-medium"]
+            [
+                "mistral-5-flash",
+                "mistral-5-nano",
+                "mistral-small-latest",
+                "openweight-medium"
+            ]
         );
         // No capability markers at all: offer every identifier rather than none.
         assert_eq!(
