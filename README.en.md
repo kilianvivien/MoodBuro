@@ -13,6 +13,11 @@ The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 a
 
 MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
 
+## Fixes in 0.5.3
+
+- Web search in the AI Assistant now works when Mistral 5 Flash or Mistral 5 Nano is the selected model. These models can’t search the web themselves, so MoodBuro runs the search with Mistral Small instead. As before, only the search query is sent.
+- When a model can’t run web search, the answer now says so and suggests choosing another Mistral model in Settings, instead of reporting that web search is unavailable.
+
 ## Fixes in 0.5.1
 
 - Timetable imports now offer a single group choice when an activity lists a separate session for each group. Choosing a group keeps its session in your agenda. Leaving the choice unanswered keeps every session.
