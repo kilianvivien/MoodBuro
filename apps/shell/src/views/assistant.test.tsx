@@ -353,7 +353,12 @@ describe("web search", () => {
   });
   it("words empty, declined, unavailable and rate-limited searches", () => {
     const notes = (
-      code: "web-empty" | "web-declined" | "web-unavailable" | "web-limited",
+      code:
+        | "web-empty"
+        | "web-declined"
+        | "web-unavailable"
+        | "web-unsupported"
+        | "web-limited",
     ) =>
       render({
         entries: [
@@ -366,6 +371,7 @@ describe("web search", () => {
       });
     expect(notes("web-empty")).toContain("found no pages to cite");
     expect(notes("web-unavailable")).toContain("Web search was unavailable");
+    expect(notes("web-unsupported")).toContain("can’t run web search");
     expect(notes("web-limited")).toContain("rate limited");
     expect(notes("web-declined")).toContain("Web search not sent");
   });

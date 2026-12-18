@@ -109,6 +109,8 @@ export function noteText(
       return t.webDeclined(label);
     case "web-unavailable":
       return t.webUnavailable;
+    case "web-unsupported":
+      return t.webUnsupported;
     case "web-limited":
       return t.webLimited;
   }

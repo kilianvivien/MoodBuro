@@ -1423,6 +1423,11 @@ impl Run<'_> {
                 self.notes.push(Note::plain("web-limited", label));
                 return json!({"error": "Web search is rate limited or its quota is used up. Answer without it and say so."});
             }
+            // Neither the chosen model nor the search model accepted the built-in search.
+            Err(md_assistant::Error::Request | md_assistant::Error::Model) => {
+                self.notes.push(Note::plain("web-unsupported", label));
+                return json!({"error": "The selected model cannot run web search. Answer without it and tell the user to choose another Mistral model in Settings."});
+            }
             Err(_) => {
                 self.notes.push(Note::plain("web-unavailable", label));
                 return json!({"error": "Web search is unavailable right now. Answer without it and say so."});

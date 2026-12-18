@@ -360,6 +360,7 @@ export type AssistantNoteCode =
   | "web-empty"
   | "web-declined"
   | "web-unavailable"
+  | "web-unsupported"
   | "web-limited";
 /** What the assistant looked up or did; worded by the shell. */
 export interface AssistantNote {

@@ -949,6 +949,8 @@ const en = {
         `The web search for “${query}” found no pages to cite.`,
       webDeclined: (query: string) => `Web search not sent: “${query}”`,
       webUnavailable: "Web search was unavailable, so it was skipped.",
+      webUnsupported:
+        "The selected model can’t run web search, so it was skipped. Choose another Mistral model in Settings.",
       webLimited:
         "Web search is rate limited or its quota is used up, so it was skipped.",
     },
@@ -2033,6 +2035,8 @@ const fr: Messages = {
         `Recherche Web non envoyée\u00a0: «\u00a0${query}\u00a0»`,
       webUnavailable:
         "La recherche Web n’était pas disponible et a été ignorée.",
+      webUnsupported:
+        "Le modèle sélectionné ne permet pas la recherche Web\u00a0; elle a été ignorée. Choisissez un autre modèle Mistral dans Réglages.",
       webLimited:
         "La recherche Web est limitée ou son quota est épuisé\u00a0; elle a été ignorée.",
     },
