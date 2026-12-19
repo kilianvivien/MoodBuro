@@ -96,8 +96,16 @@ export function useListing<T>(
   useEffect(() => {
     if (initialized.current === ids) return;
     initialized.current = ids;
-    void reload().then((loaded) => {
-      if (!alive.current || initialized.current !== ids) return;
+    const initial = reload();
+    const request = generation.current;
+    void initial.then((loaded) => {
+      // A newer load also supersedes this response's background refresh decision.
+      if (
+        !alive.current ||
+        initialized.current !== ids ||
+        generation.current !== request
+      )
+        return;
       if (!loaded) {
         initialized.current = null;
         return;

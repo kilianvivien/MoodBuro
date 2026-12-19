@@ -68,6 +68,8 @@ pub struct Settings {
     /// Opt-in system-wide Quick Open shortcut; off until the user turns it on.
     #[serde(default)]
     pub global_shortcut: bool,
+    #[serde(default)]
+    pub retention_days: u16,
 }
 /// Only the fields present are written; the others keep their saved value.
 #[derive(Clone, Copy, Default, Debug)]
@@ -77,6 +79,7 @@ pub struct Change {
     pub pdf: Option<FileHandling>,
     pub images: Option<FileHandling>,
     pub global_shortcut: Option<bool>,
+    pub retention_days: Option<u16>,
 }
 impl From<&Settings> for Change {
     fn from(settings: &Settings) -> Self {
@@ -86,6 +89,7 @@ impl From<&Settings> for Change {
             pdf: Some(settings.pdf),
             images: Some(settings.images),
             global_shortcut: Some(settings.global_shortcut),
+            retention_days: Some(settings.retention_days),
         }
     }
 }
@@ -188,7 +192,9 @@ pub use uploads::DraftUpload;
 mod files;
 pub use course_sync::CourseSync;
 mod offline;
+mod publication;
 pub use files::FileIdentity;
+pub use publication::Publication;
 mod reminders;
 mod timetable;
 pub use bookmarks::Bookmark;
@@ -226,7 +232,11 @@ impl Store {
             connection.execute_batch("ALTER TABLE downloads ADD COLUMN course_id INTEGER; ALTER TABLE downloads ADD COLUMN course_name TEXT;")?;
         }
         connection.execute_batch(
-            "CREATE TABLE IF NOT EXISTS offline_copies (
+            "CREATE TABLE IF NOT EXISTS publications (
+            id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL,path TEXT NOT NULL,identity TEXT NOT NULL,hash TEXT,
+            course_id INTEGER,resource_key TEXT,module_id INTEGER,section_name TEXT,bytes INTEGER,saved_at INTEGER);
+            CREATE TABLE IF NOT EXISTS offline_copies (
             id TEXT PRIMARY KEY, site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,
             course_id INTEGER NOT NULL, resource_key TEXT NOT NULL, module_id INTEGER NOT NULL,
             filename TEXT NOT NULL, section_name TEXT NOT NULL, local_path TEXT NOT NULL,
@@ -320,6 +330,12 @@ impl Store {
             params![id, path, state, filename],
         )?;
         Ok(())
+    }
+    /// Only completed, fingerprinted downloads outside courses can be archived automatically.
+    pub fn expired_downloads(&self, before: i64) -> rusqlite::Result<Vec<String>> {
+        let mut stmt = self.0.prepare_cached("SELECT d.id FROM downloads d JOIN download_hashes h ON h.download_id=d.id WHERE d.state='complete' AND d.course_id IS NULL AND d.started_at>0 AND d.started_at<?1")?;
+        let ids = stmt.query_map([before], |r| r.get(0))?;
+        ids.collect()
     }
     pub fn downloads_recent(&self) -> rusqlite::Result<Vec<Download>> {
         let mut stmt = self.0.prepare_cached("SELECT id,site_id,filename,local_path,state,started_at,course_id,course_name FROM downloads ORDER BY started_at DESC,rowid DESC LIMIT 20")?;
@@ -844,6 +860,13 @@ impl Store {
                 }
                 "pdf" => settings.pdf = FileHandling::parse(&value),
                 "images" => settings.images = FileHandling::parse(&value),
+                "retention-days" => {
+                    settings.retention_days = match value.as_str() {
+                        "30" => 30,
+                        "90" => 90,
+                        _ => 0,
+                    }
+                }
                 "global-shortcut" => settings.global_shortcut = value == "on",
                 _ => {}
             }
@@ -869,6 +892,14 @@ impl Store {
                     Language::System => "system",
                 }),
             ),
+            (
+                "retention-days",
+                change.retention_days.map(|days| match days {
+                    30 => "30",
+                    90 => "90",
+                    _ => "0",
+                }),
+            ),
             ("pdf", change.pdf.map(FileHandling::as_str)),
             ("images", change.images.map(FileHandling::as_str)),
             (
@@ -890,6 +921,7 @@ impl Store {
         let tx = self.0.unchecked_transaction()?;
         // A different account must start with a fresh, silent notification seed.
         for table in timetable::ACCOUNT_TABLES.iter().copied().chain([
+            "publications",
             "draft_uploads",
             "calendar_handoffs",
             "course_sync",

@@ -14,14 +14,35 @@ import {
   ipc,
   message,
   type PopupContext,
+  type DownloadFeedback,
+  type DownloadProgress,
   type NavAction,
 } from "../ipc";
+import { DownloadStatus } from "./DownloadStatus";
+import { updateTransfers, updateProgress } from "../lib/downloadFeedback";
 import { I18nProvider } from "../i18n/context";
 import { catalogues } from "../i18n/messages";
 import { resolveLocale, systemLanguages } from "../i18n/locale";
 import { describeError } from "../i18n/errors";
 
 export function PopupBar() {
+  const [transfers, setTransfers] = useState<DownloadFeedback[]>([]);
+  useEffect(() => {
+    if (!desktop) return;
+    const listeners = [
+      listen<DownloadFeedback>("downloads://feedback", (e) =>
+        setTransfers((current) => updateTransfers(current, e.payload)),
+      ),
+      listen<DownloadProgress[]>("downloads://progress", (e) =>
+        setTransfers((current) => updateProgress(current, e.payload)),
+      ),
+      listen<string>("shell://error", (e) => setError(e.payload)),
+    ];
+    return () => {
+      for (const listener of listeners)
+        void listener.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
   const [context, setContext] = useState<PopupContext | null>(null);
   const [error, setError] = useState<string | null>(null);
   const locale = resolveLocale(
@@ -112,6 +133,13 @@ export function PopupBar() {
         <h1 title={context?.siteName}>
           {context?.siteName ?? t.toolbar.popup}
         </h1>
+        {transfers[0] && (
+          <DownloadStatus
+            item={transfers[0]}
+            onOpen={() => void navigate("downloads")}
+            onDismiss={() => setTransfers((current) => current.slice(1))}
+          />
+        )}
         {error && (
           <div className="toolbar-alert" role="alert">
             <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />

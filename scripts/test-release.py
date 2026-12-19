@@ -1,6 +1,7 @@
 """Release contract tests; no network or signing secrets required."""
 import importlib.util
 import json
+import plistlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,6 +29,14 @@ class ReleaseTests(unittest.TestCase):
         self.patch = patch.object(release, "ROOT", self.root)
         self.patch.start()
         self.addCleanup(self.patch.stop)
+
+    def test_release_preserves_native_file_handlers(self):
+        tauri = Path(__file__).resolve().parents[1] / "src-tauri"
+        bundle = json.loads((tauri / "tauri.alpha.conf.json").read_text())["bundle"]
+        packaged = plistlib.loads((tauri / bundle["macOS"]["infoPlist"]).read_bytes())
+        development = plistlib.loads((tauri / "Info.plist").read_bytes())
+        for key in ("NSServices", "CFBundleDocumentTypes", "CFBundleURLTypes"):
+            self.assertEqual(packaged[key], development[key])
 
     def test_versions_and_channel(self):
         self.assertEqual(release.validate("v0.2.0-beta.2"), "0.2.0-beta.2")

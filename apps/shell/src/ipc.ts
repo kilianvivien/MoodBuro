@@ -1,6 +1,11 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { previewFlags } from "./lib/window";
 
+export type RemovalChoices = {
+  downloads: boolean;
+  offline: boolean;
+  exportHistory: boolean;
+};
 export interface Site {
   id: string;
   wwwroot: string;
@@ -226,7 +231,16 @@ export type MoodlePage =
   | "activity";
 
 export type DeepLinkOutcome =
-  { kind: "site"; siteId: string } | { kind: "onboarding"; url: string };
+  | {
+      kind: "session";
+      siteId: string;
+      userId: number;
+      weekKey: string;
+      date: string;
+      uid: string;
+    }
+  | { kind: "site"; siteId: string }
+  | { kind: "onboarding"; url: string };
 
 export interface UnreadStatus {
   siteId: string;
@@ -248,6 +262,7 @@ export interface Settings {
   images: FileHandling;
   /** Opt-in system-wide ⌘⇧M for Quick Open. */
   globalShortcut: boolean;
+  retentionDays: 0 | 30 | 90;
 }
 /** What Rust returns: the saved values and whether the saved shortcut is registered. */
 export interface SavedSettings extends Settings {
@@ -271,10 +286,12 @@ export type NavAction =
 
 /** Live transfer feedback contains only display metadata, never a path or URL. */
 export interface DownloadFeedback {
+  id: string;
+  progress?: DownloadProgress;
   siteId: string;
   userId: number;
   filename: string;
-  state: DownloadState;
+  state: DownloadState | "unindexed";
 }
 
 export type AssistantProvider = "albert" | "mistral";
@@ -642,6 +659,10 @@ export function settingsFrom(raw: Partial<SavedSettings> | null | undefined) {
       : "system",
     pdf: handling(raw?.pdf),
     images: handling(raw?.images),
+    retentionDays:
+      raw?.retentionDays === 30 || raw?.retentionDays === 90
+        ? raw.retentionDays
+        : 0,
     globalShortcut: raw?.globalShortcut === true,
     shortcutUnavailable: raw?.shortcutUnavailable === true,
   } satisfies SavedSettings;
@@ -1653,8 +1674,10 @@ export const ipc = {
     desktop ? invoke<void>("shell_view", { view }) : Promise.resolve(),
   reauthenticate: (id: string) =>
     desktop ? invoke<void>("site_reauthenticate", { id }) : desktopOnly(),
-  removeSite: (id: string) =>
-    desktop ? invoke<void>("site_remove", { id }) : desktopOnly(),
+  removeSite: (id: string, userId: number, choices: RemovalChoices) =>
+    desktop
+      ? invoke<number>("site_remove", { id, userId, choices })
+      : desktopOnly(),
   settings: (): Promise<SavedSettings> =>
     desktop
       ? invoke<Partial<SavedSettings>>("settings_get").then(settingsFrom)

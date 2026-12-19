@@ -634,6 +634,8 @@ async fn complete_sign_in(
         }
         return Err(error);
     }
+    #[cfg(target_os = "macos")]
+    crate::spotlight::refresh(app);
     crate::notifications::start(app, saved_site(app, id)?);
     // A turn or confirmation started for the previous account must not finish.
     crate::assistant::invalidate(app, id);
@@ -786,6 +788,7 @@ pub fn settings_get(webview: tauri::Webview, app: AppHandle) -> Result<SettingsV
     Ok(settings_view(&app, settings))
 }
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn settings_set(
     webview: tauri::Webview,
     app: AppHandle,
@@ -794,6 +797,7 @@ pub async fn settings_set(
     pdf: Option<md_store::FileHandling>,
     images: Option<md_store::FileHandling>,
     global_shortcut: Option<bool>,
+    retention_days: Option<u16>,
 ) -> Result<SettingsView, String> {
     shell(&webview)?;
     let state = app.state::<AppState>();
@@ -828,6 +832,7 @@ pub async fn settings_set(
         pdf,
         images,
         global_shortcut,
+        retention_days,
     }) {
         Ok(settings) => settings,
         Err(error) => {
@@ -859,11 +864,21 @@ pub async fn site_remove(
     webview: tauri::Webview,
     app: AppHandle,
     id: String,
-) -> Result<(), String> {
+    user_id: i64,
+    choices: crate::removal::Choices,
+) -> Result<usize, String> {
     shell(&webview)?;
     let state = app.state::<AppState>();
     let _switch = state.switching.lock().await;
     let site = saved_site(&app, &id)?;
+    if site.user_id != user_id {
+        return Err("This account has changed. Open the page again.".into());
+    }
+    let root = app
+        .path()
+        .home_dir()
+        .map_err(|_| "Download folder unavailable.")?
+        .join("Moodle");
     let pending = state
         .pending
         .lock()
@@ -875,14 +890,27 @@ pub async fn site_remove(
     }
     crate::session_restore::cancel(&app, &id);
     windows::remove_session(&app, &site)?;
-    md_secrets::delete_site(&id)
-        .map_err(|_| "Could not remove this organisation’s credentials. Please try again.")?;
-    app.state::<AppState>()
+    let store = state
         .store
         .lock()
-        .map_err(|_| "Site storage unavailable.")?
+        .map_err(|_| "Site storage unavailable.")?;
+    if !store
+        .sites()
+        .map_err(|_| "Could not read sites.")?
+        .iter()
+        .any(|s| s.id == id && s.user_id == user_id)
+    {
+        return Err("Unknown site.".into());
+    }
+    let files = crate::removal::prepare(&store, &root, &id, &choices)?;
+    md_secrets::delete_site(&id)
+        .map_err(|_| "Could not remove this organisation’s credentials. Please try again.")?;
+    store
         .remove(&id)
         .map_err(|_| "Could not remove the saved organisation.")?;
+    drop(store);
+    #[cfg(target_os = "macos")]
+    crate::spotlight::refresh(&app);
     crate::notifications::stop(&app, &id);
     crate::assistant::invalidate(&app, &id);
     crate::timetable_review::forget_site(&app, &id);
@@ -894,7 +922,7 @@ pub async fn site_remove(
     drop(pending);
     // Removal refreshes the list without selecting a removed site.
     let _ = app.emit_to("shell", "sites://removed", &id);
-    Ok(())
+    Ok(crate::removal::archive(&root, files))
 }
 #[tauri::command]
 pub fn nav(webview: tauri::Webview, app: AppHandle, action: String) -> Result<(), String> {

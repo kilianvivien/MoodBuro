@@ -36,6 +36,7 @@ interface SettingsState extends Settings {
   setLanguage: (language: Language) => Promise<void>;
   setPdf: (handling: FileHandling) => Promise<void>;
   setImages: (handling: FileHandling) => Promise<void>;
+  setRetentionDays: (days: Settings["retentionDays"]) => Promise<void>;
   setGlobalShortcut: (enabled: boolean) => Promise<void>;
 }
 
@@ -44,6 +45,7 @@ const idle: Record<Field, boolean> = {
   language: false,
   pdf: false,
   images: false,
+  retentionDays: false,
   globalShortcut: false,
 };
 
@@ -89,6 +91,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     language: "system",
     pdf: "inline",
     images: "inline",
+    retentionDays: 0,
     globalShortcut: false,
     shortcutUnavailable: false,
     loaded: false,
@@ -108,6 +111,7 @@ export const useSettings = create<SettingsState>((set, get) => {
     setLanguage: (language) => save("language", language),
     setPdf: (handling) => save("pdf", handling),
     setImages: (handling) => save("images", handling),
+    setRetentionDays: (days) => save("retentionDays", days),
     setGlobalShortcut: (enabled) => save("globalShortcut", enabled),
   };
 });

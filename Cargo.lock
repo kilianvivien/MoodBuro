@@ -2725,6 +2725,7 @@ name = "moodburo"
 version = "0.5.3"
 dependencies = [
  "block2",
+ "cc",
  "chrono",
  "md-assistant",
  "md-inspcal",

@@ -643,6 +643,8 @@ const en = {
     folders:
       "Folder names include internal IDs to keep organisations and courses separate. Files without an identified course go into the organisation’s Downloads folder.",
     feedback: {
+      unindexed: (name: string) =>
+        `Saved ${name}. MoodBuro will retry indexing at launch.`,
       downloading: (name: string) => `Downloading ${name}…`,
       complete: (name: string) => `Downloaded: ${name}`,
       cancelled: (name: string) => `Download cancelled: ${name}`,
@@ -766,6 +768,12 @@ const en = {
     language: "Language",
     languageHint: "Automatic follows your Mac’s preferred language.",
     languages: { system: "Automatic", fr: "Français", en: "English" },
+    retention: "Archive old downloads",
+    retentionHint:
+      "At launch, move unchanged files older than this limit from each organisation’s Downloads folder to ~/Moodle/.trash. Course files and offline copies stay in place.",
+    retentionOff: "Off",
+    retention30: "30 days",
+    retention90: "90 days",
     globalShortcut: "Quick Open from any app",
     globalShortcutHint:
       "⌘⇧M shows MoodBuro and opens Quick Open while the app is running.",
@@ -801,7 +809,14 @@ const en = {
     continueInWindow: "Continue in the sign-in window. Close it to cancel.",
     removeTitle: (name: string) => `Remove ${name}?`,
     removeBody:
-      "This organisation’s saved account and Keychain credentials will be removed from this Mac. Its private browser profile will be cleared where supported. On older macOS versions, shared sign-in sessions may remain. Your Moodle account and courses are not affected. Remove calendar subscriptions separately in Calendar.",
+      "This organisation’s saved account and Keychain credentials will be removed from this Mac. Its private browser profile will be cleared where supported. On older macOS versions, shared sign-in sessions may remain. Your Moodle account and courses are not affected. Remove calendar subscriptions separately in Calendar. Download history will be cleared. Files stay in place unless selected below. Edited files and files shared with a copy you keep stay in place.",
+    removal: {
+      downloads: "Move downloaded files to ~/Moodle/.trash",
+      offline: "Move offline course copies to ~/Moodle/.trash",
+      exportHistory: "Save a JSON copy of download history in ~/Moodle",
+    },
+    removedKept: (count: number) =>
+      `Organisation removed. Files that could not be archived: ${count}.`,
     cancel: "Cancel",
     confirmRemove: "Remove",
     removed: (name: string) => `${name} was removed from this Mac.`,
@@ -1711,6 +1726,8 @@ const fr: Messages = {
     folders:
       "Les noms de dossiers contiennent des identifiants internes pour distinguer les organisations et les cours. Sans cours identifié, le fichier va dans le dossier Downloads de l’organisation.",
     feedback: {
+      unindexed: (name: string) =>
+        `${name} enregistré. MoodBuro réessaiera de l’indexer au démarrage.`,
       downloading: (name: string) => `Téléchargement de ${name}…`,
       complete: (name: string) => `Téléchargé\u00a0: ${name}`,
       cancelled: (name: string) => `Téléchargement annulé\u00a0: ${name}`,
@@ -1838,6 +1855,12 @@ const fr: Messages = {
     language: "Langue",
     languageHint: "Automatique suit la langue préférée de votre Mac.",
     languages: { system: "Automatique", fr: "Français", en: "English" },
+    retention: "Archiver les anciens téléchargements",
+    retentionHint:
+      "Au démarrage, les fichiers non modifiés qui dépassent ce délai passent du dossier Downloads de chaque organisation à ~/Moodle/.trash. Les fichiers de cours et les copies hors ligne restent en place.",
+    retentionOff: "Non",
+    retention30: "30 jours",
+    retention90: "90 jours",
     globalShortcut: "Ouverture rapide depuis n’importe quelle app",
     globalShortcutHint:
       "⌘⇧M affiche MoodBuro et l’ouverture rapide tant que l’app est lancée.",
@@ -1878,7 +1901,14 @@ const fr: Messages = {
       "Poursuivez dans la fenêtre de connexion. Fermez-la pour annuler.",
     removeTitle: (name: string) => `Retirer ${name}\u00a0?`,
     removeBody:
-      "Le compte enregistré de cette organisation et ses identifiants du trousseau seront supprimés de ce Mac. Son profil de navigation privé sera effacé lorsque c’est possible. Sur les versions plus anciennes de macOS, des sessions de connexion partagées peuvent subsister. Votre compte Moodle et vos cours ne sont pas affectés. Retirez les abonnements séparément dans Calendrier.",
+      "Le compte enregistré de cette organisation et ses identifiants du trousseau seront supprimés de ce Mac. Son profil de navigation privé sera effacé lorsque c’est possible. Sur les versions plus anciennes de macOS, des sessions de connexion partagées peuvent subsister. Votre compte Moodle et vos cours ne sont pas affectés. Retirez les abonnements séparément dans Calendrier. L’historique des téléchargements sera effacé. Les fichiers restent en place sauf si vous les sélectionnez ci-dessous. Les fichiers modifiés ou partagés avec une copie conservée restent en place.",
+    removal: {
+      downloads: "Déplacer les téléchargements vers ~/Moodle/.trash",
+      offline: "Déplacer les copies hors ligne vers ~/Moodle/.trash",
+      exportHistory: "Enregistrer l’historique au format JSON dans ~/Moodle",
+    },
+    removedKept: (count: number) =>
+      `Organisation retirée. Nombre de fichiers non archivés\u00a0: ${count}.`,
     cancel: "Annuler",
     confirmRemove: "Retirer",
     removed: (name: string) => `${name} a été retiré de ce Mac.`,

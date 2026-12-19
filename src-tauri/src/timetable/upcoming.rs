@@ -163,6 +163,8 @@ pub fn read(
 }
 
 pub fn changed(app: &AppHandle) {
+    #[cfg(target_os = "macos")]
+    crate::spotlight::refresh(app);
     let _ = app.emit_to("shell", "timetable://changed", ());
     let _ = crate::tray::refresh(app, &crate::notifications::statuses(app));
 }

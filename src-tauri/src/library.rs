@@ -131,7 +131,7 @@ pub async fn open_page(
     Ok(())
 }
 
-fn activity_url(base: &url::Url, module: &str, id: i64) -> Result<url::Url, String> {
+pub(crate) fn activity_url(base: &url::Url, module: &str, id: i64) -> Result<url::Url, String> {
     if id <= 0
         || module.is_empty()
         || module == "label"
@@ -290,6 +290,8 @@ pub async fn refresh_courses(app: &AppHandle, id: &str) -> Result<(), String> {
         .map_err(|_| "Site storage unavailable.")?
         .save_courses(id, site.user_id, &items, now())
         .map_err(|_| "Could not save the course list.")?;
+    #[cfg(target_os = "macos")]
+    crate::spotlight::refresh(app);
     crate::tray::refresh_menus(app);
     Ok(())
 }
@@ -449,7 +451,11 @@ pub async fn refresh_contexts(
         .map_err(|_| "Could not save course folders.")?;
     store
         .save_activities(id, site.user_id, course, &items)
-        .map_err(|_| "Could not save course activities.".into())
+        .map_err(|_| "Could not save course activities.")?;
+    drop(store);
+    #[cfg(target_os = "macos")]
+    crate::spotlight::refresh(app);
+    Ok(())
 }
 
 #[cfg(test)]

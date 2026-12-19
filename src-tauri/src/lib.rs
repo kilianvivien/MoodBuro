@@ -26,9 +26,15 @@ mod notifications;
 mod offline;
 #[cfg(target_os = "macos")]
 mod pdf_save;
+mod publication;
 mod reminders;
+mod removal;
+#[cfg(target_os = "macos")]
+mod services;
 mod session_restore;
 mod shortcut;
+#[cfg(target_os = "macos")]
+mod spotlight;
 mod store_lock;
 mod timetable;
 #[cfg(target_os = "macos")]
@@ -62,8 +68,6 @@ pub struct AppState {
     view_rebuilds: Mutex<view_recovery::Rebuilds>,
     #[cfg(target_os = "macos")]
     shell_overlays: std::sync::atomic::AtomicU8,
-    /// Organisations whose next download was started by the "save and open" preference.
-    open_next: Mutex<std::collections::HashMap<String, std::time::Instant>>,
     /// The saved global shortcut could not be registered at launch.
     shortcut_unavailable: std::sync::atomic::AtomicBool,
 }
@@ -79,6 +83,16 @@ fn store_path(dir: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
     let dev = dir.join("index.dev.db");
     if !dev.exists() && release.exists() {
         md_store::Store::snapshot(&release, &dev).map_err(std::io::Error::other)?;
+        // A development snapshot shares the installed app's filesystem. Do
+        // not inherit permission to move files from another installation.
+        md_store::Store::open(&dev)
+            .and_then(|store| {
+                store.set_preferences(md_store::Change {
+                    retention_days: Some(0),
+                    ..Default::default()
+                })
+            })
+            .map_err(std::io::Error::other)?;
     }
     Ok(dev)
 }
@@ -149,7 +163,7 @@ pub fn run() {
                 view_rebuilds: Mutex::new(Default::default()),
                 #[cfg(target_os = "macos")]
                 shell_overlays: Default::default(),
-                open_next: Mutex::new(Default::default()),
+
                 shortcut_unavailable: Default::default(),
             });
             app.state::<AppState>()
@@ -166,8 +180,13 @@ pub fn run() {
                     .into_iter()
                     .map(|site| site.id),
             );
+            diagnostics::install(app.handle());
             // Before windows/IPC and workers start: no active transfer can be removed.
             if let Ok(home) = app.path().home_dir() {
+                publication::recover(
+                    &app.state::<AppState>().store.lock().expect("store"),
+                    &home.join("Moodle"),
+                );
                 md_os::offline::clean_staging(&home.join("Moodle"));
             }
             app.state::<AppState>()
@@ -179,10 +198,15 @@ pub fn run() {
             window_state::install(app.handle());
             windows::create_shell(app.handle())?;
             menus::install(app.handle())?;
-            diagnostics::install(app.handle());
+
             tray::install(app.handle())?;
             dock_menu::install(app.handle());
+            #[cfg(target_os = "macos")]
+            services::install(app.handle());
+            #[cfg(target_os = "macos")]
+            spotlight::install(app.handle());
             desktop::restore(app.handle());
+            downloads::archive_expired(app.handle().clone());
             #[cfg(target_os = "macos")]
             download_control::install(app.handle());
             notifications::install_click_handler(app.handle())?;

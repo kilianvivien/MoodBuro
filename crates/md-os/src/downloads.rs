@@ -82,6 +82,15 @@ pub fn directory(path: &Path) -> io::Result<()> {
 /// A same-filesystem hard link publishes a completed file without ever replacing
 /// an existing destination, even if another process creates it concurrently.
 pub fn publish(staged: &Path, folder: &Path, filename: &str) -> io::Result<PathBuf> {
+    publish_with(staged, folder, filename, |_| Ok(()))
+}
+
+pub fn publish_with(
+    staged: &Path,
+    folder: &Path,
+    filename: &str,
+    mut prepare: impl FnMut(&Path) -> io::Result<()>,
+) -> io::Result<PathBuf> {
     let meta = fs::symlink_metadata(staged)?;
     if !meta.is_file() || meta.file_type().is_symlink() {
         return Err(io::Error::other("Unsafe staged file"));
@@ -103,6 +112,12 @@ pub fn publish(staged: &Path, folder: &Path, filename: &str) -> io::Result<PathB
         } else {
             format!("{stem} ({index}){ext}")
         });
+        // Avoid committing thousands of intents for occupied names. hard_link
+        // still protects against a race after this advisory check.
+        if candidate.try_exists()? {
+            continue;
+        }
+        prepare(&candidate)?;
         match fs::hard_link(staged, &candidate) {
             Ok(()) => {
                 let _ = fs::remove_file(staged);

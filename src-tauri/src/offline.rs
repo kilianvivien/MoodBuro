@@ -617,11 +617,7 @@ async fn save_one(context: &SaveContext<'_>, resource: &Resource) -> Result<bool
         .map_err(|_| "Could not read offline files.")?;
     let reused = disk::reusable(&managed, &candidates, &hash);
     let shared = reused.is_some();
-    let published = match reused {
-        Some(path) => path,
-        None => policy::publish(&destination, &section, &resource.filename)
-            .map_err(|_| "Could not safely publish this offline file.")?,
-    };
+    let published = reused.as_deref().unwrap_or(&destination);
     let refreshed_at = now();
     let copy = md_store::OfflineCopy {
         id: uuid::Uuid::new_v4().to_string(),
@@ -641,7 +637,22 @@ async fn save_one(context: &SaveContext<'_>, resource: &Resource) -> Result<bool
         saved_at: refreshed_at,
         refreshed_at,
     };
-    if store.save_offline_copy(&copy, site.user_id).is_err() {
+    let index = if shared {
+        store.save_offline_copy(&copy, site.user_id)
+    } else {
+        crate::publication::Intent {
+            store: &store,
+            site: &site.id,
+            user: site.user_id,
+            id: &copy.id,
+            hash: Some(&copy.sha256),
+            copy: Some(&copy),
+        }
+        .publish(&destination, &section, &resource.filename)
+        .map_err(|_| "Could not safely publish this offline file.")?;
+        store.index_publication(&copy.id)
+    };
+    if index.is_err() {
         // Leave the published file intact; do not erase a file the user may have opened.
         return Err("The file was saved, but its offline index could not be updated. Find it in the course folder.".into());
     }

@@ -222,7 +222,7 @@ pub fn switch_at(app: &AppHandle, id: &str, target: Option<url::Url>) -> Result<
         crate::pdf_save::install(app, &view, id, site.user_id)
             .map_err(|_| "Could not prepare PDF saving.")?;
         let base = md_moodle::normalize_site(&site.wwwroot).map_err(|e| e.to_string())?;
-        crate::frame_guard::install(app, &view, id, base.clone())
+        crate::frame_guard::install(app, &view, id, site.user_id, base.clone())
             .map_err(|_| "Could not prepare the Moodle view.")?;
         if md_inspcal::supports_site(&site.wwwroot) {
             crate::timetable_menu::install(app, &view, id, site.user_id, base)
@@ -576,7 +576,13 @@ fn popup(
             #[cfg(target_os = "macos")]
             let _ = crate::pdf_save::install(app, window.as_ref(), &site.id, site.user_id);
             #[cfg(target_os = "macos")]
-            let _ = crate::frame_guard::install(app, window.as_ref(), &site.id, guard_base);
+            let _ = crate::frame_guard::install(
+                app,
+                window.as_ref(),
+                &site.id,
+                site.user_id,
+                guard_base,
+            );
             NewWindowResponse::Create { window }
         }
         Err(_) => NewWindowResponse::Deny,

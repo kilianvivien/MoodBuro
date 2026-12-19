@@ -19,6 +19,7 @@ beforeEach(() => {
     language: "system",
     pdf: "inline",
     images: "inline",
+    retentionDays: 0,
     globalShortcut: false,
     shortcutUnavailable: false,
     saving: {
@@ -26,6 +27,7 @@ beforeEach(() => {
       language: false,
       pdf: false,
       images: false,
+      retentionDays: false,
       globalShortcut: false,
     },
     error: null,
@@ -58,6 +60,7 @@ it("fills a language an older settings store does not return", () => {
     language: "system",
     pdf: "inline",
     images: "inline",
+    retentionDays: 0,
     globalShortcut: false,
     shortcutUnavailable: false,
   });
@@ -159,5 +162,21 @@ it("clears the launch warning once the shortcut registers again", async () => {
   expect(useSettings.getState()).toMatchObject({
     globalShortcut: true,
     shortcutUnavailable: false,
+  });
+});
+
+it("only enables a supported retention period and rolls back a failed save", async () => {
+  expect(settingsFrom({ retentionDays: 1 } as never).retentionDays).toBe(0);
+  vi.mocked(ipc.saveSettings).mockResolvedValueOnce(
+    saved({ retentionDays: 30 }),
+  );
+  await useSettings.getState().setRetentionDays(30);
+  expect(ipc.saveSettings).toHaveBeenCalledWith({ retentionDays: 30 });
+  vi.mocked(ipc.saveSettings).mockRejectedValueOnce("unavailable");
+  await useSettings.getState().setRetentionDays(90);
+  expect(useSettings.getState()).toMatchObject({
+    retentionDays: 30,
+    errorField: "retentionDays",
+    saving: { retentionDays: false },
   });
 });

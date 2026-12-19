@@ -39,6 +39,9 @@ function settings(
       globalShortcut={false}
       globalShortcutSaving={false}
       shortcutUnavailable={false}
+      retentionDays={0}
+      retentionSaving={false}
+      onRetention={vi.fn()}
       files={{ pdf: "inline", images: "inline" }}
       filesSaving={{ pdf: false, images: false }}
       settingsError={null}
@@ -494,6 +497,7 @@ it("keeps transfer feedback visible over Moodle and translates its outcome", () 
       <Toolbar
         {...base}
         downloadFeedback={{
+          id: "transfer",
           siteId: site.id,
           userId: site.userId,
           filename: "lesson.pdf",
@@ -512,6 +516,7 @@ it("keeps transfer feedback visible over Moodle and translates its outcome", () 
     <Toolbar
       {...base}
       downloadFeedback={{
+        id: "transfer",
         siteId: site.id,
         userId: site.userId,
         filename: "lesson.pdf",

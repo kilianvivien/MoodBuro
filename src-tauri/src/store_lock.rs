@@ -152,3 +152,31 @@ mod tests {
         assert!(lock.lock().is_err());
     }
 }
+
+#[cfg(all(test, debug_assertions))]
+#[test]
+#[ignore = "manual 64 MiB contention measurement"]
+fn measure_snapshot_contention() {
+    let path = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+    std::fs::File::create_new(&path)
+        .unwrap()
+        .set_len(64 * 1024 * 1024)
+        .unwrap();
+    let store = TimedMutex::new(md_store::Store::open(":memory:").unwrap());
+    std::thread::scope(|scope| {
+        let guard = store.lock().unwrap();
+        let reader = scope.spawn(|| store.lock().unwrap().settings().unwrap());
+        md_os::offline::hash(&path).unwrap();
+        drop(guard);
+        reader.join().unwrap();
+    });
+    eprintln!("64 MiB snapshot held under lock: {:?}", store.summary());
+    let separate = TimedMutex::new(md_store::Store::open(":memory:").unwrap());
+    std::thread::scope(|scope| {
+        let reader = scope.spawn(|| separate.lock().unwrap().settings().unwrap());
+        md_os::offline::hash(&path).unwrap();
+        reader.join().unwrap();
+    });
+    eprintln!("64 MiB snapshot outside lock: {:?}", separate.summary());
+    std::fs::remove_file(path).unwrap();
+}

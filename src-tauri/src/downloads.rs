@@ -13,6 +13,7 @@ use tauri_plugin_notification::NotificationExt;
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Feedback {
+    id: String,
     site_id: String,
     user_id: i64,
     filename: String,
@@ -22,6 +23,8 @@ struct Feedback {
 pub type Transfers = HashMap<(String, String), Transfer>;
 #[derive(Clone)]
 pub struct Transfer {
+    origin: Option<Origin>,
+    source: String,
     cancelled: bool,
     ambiguous: bool,
     finished: bool,
@@ -33,12 +36,21 @@ pub struct Transfer {
     /// Started by the "save and open" preference for a PDF or image.
     open_after: bool,
 }
+fn active_source(transfers: &Transfers, site: &str, user: i64, source: &str) -> bool {
+    transfers.iter().any(|((owner, _), t)| {
+        owner == site && t.user_id == user && !t.finished && t.source == source
+    })
+}
 fn finish_transfer(
     transfers: &mut Transfers,
     key: &(String, String),
     success: bool,
 ) -> Option<Transfer> {
     let transfer = transfers.get_mut(key)?;
+    // Native attempts have unique keys. A late callback cannot match a retry.
+    if transfer.origin.is_some() {
+        return transfers.remove(key);
+    }
     if transfer.cancelled {
         if transfer.finished {
             return None;
@@ -88,12 +100,26 @@ pub(crate) fn folder(
     policy::directory(&folder).map_err(|_| "Download folder unavailable.")?;
     Ok(folder)
 }
+struct Staged {
+    identity: String,
+    hash: Option<String>,
+}
+impl Staged {
+    /// Hash the private payload on the worker before taking the account lock.
+    fn read(root: &Path, path: &Path) -> Option<Self> {
+        md_os::offline::managed_path(root, path).ok()?;
+        let identity = crate::publication::identity(path).ok()?;
+        let hash = md_os::offline::hash(path).ok();
+        Some(Self { identity, hash })
+    }
+}
 /// Completion and lookup share the account lock with offline publication/removal.
 fn complete(
     store: &md_store::Store,
     root: &Path,
     site: &str,
     transfer: &Transfer,
+    staged: Staged,
 ) -> Option<PathBuf> {
     let item = store.download(&transfer.id).ok()??;
     if item.site_id != site
@@ -106,8 +132,10 @@ fn complete(
         return None;
     }
     md_os::offline::managed_path(root, &transfer.staged).ok()?;
-    // Hashing is bounded to the offline limit. Larger and unidentified downloads retain their normal path.
-    let hash = md_os::offline::hash(&transfer.staged).ok();
+    if crate::publication::identity(&transfer.staged).ok()? != staged.identity {
+        return None;
+    }
+    let hash = staged.hash;
     let reused = hash.as_ref().and_then(|hash| {
         let files = store
             .shared_files(&md_store::FileIdentity {
@@ -121,14 +149,34 @@ fn complete(
         md_os::offline::reusable(root, &files, hash)
     });
     let published_new = reused.is_none();
-    let path = reused
-        .or_else(|| policy::publish(&transfer.staged, &transfer.folder, &transfer.filename).ok())?;
-    store
-        .download_finish(&transfer.id, &path.to_string_lossy(), "complete")
+    let path = if let Some(path) = reused {
+        store
+            .download_finish(&transfer.id, &path.to_string_lossy(), "complete")
+            .ok()?;
+        if let Some(hash) = hash {
+            let _ = store.fingerprint_download(&transfer.id, transfer.user_id, &hash);
+        }
+        path
+    } else {
+        let path = crate::publication::Intent {
+            store,
+            site,
+            user: transfer.user_id,
+            id: &transfer.id,
+            hash: hash.as_deref(),
+            copy: None,
+        }
+        .publish(&transfer.staged, &transfer.folder, &transfer.filename)
         .ok()?;
-    if let Some(hash) = hash {
-        let _ = store.fingerprint_download(&transfer.id, transfer.user_id, &hash);
-    }
+        if store.index_publication(&transfer.id).is_err() {
+            crate::diagnostics::record(
+                crate::diagnostics::Category::Downloads,
+                "saved file awaiting index recovery",
+            );
+            return None;
+        }
+        path
+    };
     if let Some(site) = store
         .sites()
         .unwrap_or_default()
@@ -170,8 +218,38 @@ fn changed(app: &AppHandle) {
     let _ = app.emit_to("shell", "downloads://changed", ());
     let _ = crate::tray::refresh(app, &crate::notifications::statuses(app));
 }
-pub fn handle(app: &AppHandle, site_id: &str, event: DownloadEvent<'_>) -> bool {
-    handle_for_user(app, site_id, event, None)
+#[derive(Clone)]
+pub struct Origin {
+    pub token: String,
+    pub label: String,
+    pub open_after: bool,
+}
+impl Origin {
+    pub fn new(label: &str, open_after: bool) -> Self {
+        Self {
+            token: uuid::Uuid::new_v4().to_string(),
+            label: label.into(),
+            open_after,
+        }
+    }
+    pub(crate) fn popup(&self) -> Option<String> {
+        self.label
+            .starts_with("popup-")
+            .then(|| format!("chrome-{}", self.label))
+    }
+}
+pub fn report_error(app: &AppHandle, origin: Option<&Origin>, error: &str) {
+    let target = origin
+        .and_then(Origin::popup)
+        .filter(|label| app.get_webview(label).is_some())
+        .unwrap_or_else(|| "shell".into());
+    let _ = app.emit_to(&target, "shell://error", error);
+}
+fn feedback(app: &AppHandle, origin: Option<&Origin>, value: Feedback) {
+    if let Some(target) = origin.and_then(Origin::popup) {
+        let _ = app.emit_to(&target, "downloads://feedback", &value);
+    }
+    let _ = app.emit_to("shell", "downloads://feedback", value);
 }
 pub fn handle_for_user(
     app: &AppHandle,
@@ -179,6 +257,23 @@ pub fn handle_for_user(
     event: DownloadEvent<'_>,
     expected_user: Option<i64>,
 ) -> bool {
+    handle_attempt(app, site_id, event, expected_user, None)
+}
+pub fn handle_attempt(
+    app: &AppHandle,
+    site_id: &str,
+    event: DownloadEvent<'_>,
+    expected_user: Option<i64>,
+    origin: Option<&Origin>,
+) -> bool {
+    let key_for = |url: &url::Url| {
+        (
+            site_id.to_owned(),
+            origin
+                .map(|o| o.token.clone())
+                .unwrap_or_else(|| url.to_string()),
+        )
+    };
     match event {
         DownloadEvent::Requested { url, destination } => {
             let result = (|| -> Result<Feedback, String> {
@@ -187,15 +282,8 @@ pub fn handle_for_user(
                     .downloads
                     .lock()
                     .map_err(|_| "Download unavailable.")?;
-                // One mark per organisation, set just before WebKit starts this transfer.
-                // Taken first, so a refused request cannot leave it for a later download.
-                let open_after = state
-                    .open_next
-                    .lock()
-                    .ok()
-                    .and_then(|mut pending| pending.remove(site_id))
-                    .is_some_and(|at| at.elapsed() < crate::OPEN_PENDING);
-                let key = (site_id.to_owned(), url.to_string());
+                let open_after = origin.is_some_and(|o| o.open_after);
+                let key = key_for(&url);
                 let site = state
                     .store
                     .lock()
@@ -216,7 +304,9 @@ pub fn handle_for_user(
                     transfer.ambiguous = true;
                     return Err("This file was requested twice. Restart MoodBuro before downloading it again.".into());
                 }
-                if transfers.len() >= 10 {
+                if active_source(&transfers, site_id, site.user_id, url.as_str())
+                    || transfers.values().filter(|t| !t.finished).count() >= 10
+                {
                     return Err(
                         "This file is already downloading or the download queue is full.".into(),
                     );
@@ -276,7 +366,9 @@ pub fn handle_for_user(
                 transfers.insert(
                     key,
                     Transfer {
-                        id,
+                        origin: origin.cloned(),
+                        source: url.to_string(),
+                        id: id.clone(),
                         staged,
                         folder,
                         filename: filename.clone(),
@@ -288,6 +380,7 @@ pub fn handle_for_user(
                     },
                 );
                 Ok(Feedback {
+                    id,
                     site_id: site_id.into(),
                     user_id: site.user_id,
                     filename,
@@ -295,11 +388,11 @@ pub fn handle_for_user(
                 })
             })();
             match result {
-                Ok(feedback) => {
-                    let _ = app.emit_to("shell", "downloads://feedback", feedback);
+                Ok(value) => {
+                    feedback(app, origin, value);
                 }
                 Err(error) => {
-                    let _ = app.emit_to("shell", "shell://error", error);
+                    report_error(app, origin, &error);
                     return false;
                 }
             }
@@ -308,7 +401,7 @@ pub fn handle_for_user(
         }
         DownloadEvent::Finished { url, success, .. } => {
             let state = app.state::<AppState>();
-            let key = (site_id.to_owned(), url.to_string());
+            let key = key_for(&url);
             let transfer = {
                 let mut transfers = state.downloads.lock().expect("downloads");
                 if let Some(item) = transfers
@@ -343,22 +436,26 @@ pub fn handle_for_user(
 fn finished(app: &AppHandle, site_id: &str, transfer: Transfer, success: bool) {
     let state = app.state::<AppState>();
     // Account removal deletes its rows; never recreate them from a late callback.
-    let (saved, completed) = {
+    let prepared = if success && !transfer.cancelled {
+        app.path().home_dir().ok().and_then(|home| {
+            let root = home.join("Moodle");
+            Staged::read(&root, &transfer.staged).map(|staged| (root, staged))
+        })
+    } else {
+        None
+    };
+    let (saved, completed, pending) = {
         let store = state.store.lock().expect("store");
         let saved = store
             .sites()
             .unwrap_or_default()
             .iter()
             .any(|s| s.id == site_id && s.user_id == transfer.user_id);
-        let completed = if success && saved && !transfer.cancelled {
-            app.path()
-                .home_dir()
-                .ok()
-                .and_then(|home| complete(&store, &home.join("Moodle"), site_id, &transfer))
-        } else {
-            None
-        };
-        if completed.is_none() {
+        let completed = prepared
+            .filter(|_| saved)
+            .and_then(|(root, staged)| complete(&store, &root, site_id, &transfer, staged));
+        let pending = completed.is_none() && store.awaiting_index(&transfer.id).unwrap_or(false);
+        if completed.is_none() && !pending {
             crate::diagnostics::record(
                 crate::diagnostics::Category::Downloads,
                 if transfer.cancelled {
@@ -377,7 +474,7 @@ fn finished(app: &AppHandle, site_id: &str, transfer: Transfer, success: bool) {
                 },
             );
         }
-        (saved, completed)
+        (saved, completed, pending)
     };
     let _ = std::fs::remove_file(&transfer.staged);
     if let Some(parent) = transfer.staged.parent() {
@@ -400,14 +497,17 @@ fn finished(app: &AppHandle, site_id: &str, transfer: Transfer, success: bool) {
             .and_then(|n| n.to_str())
             .unwrap_or(&transfer.filename)
             .to_owned();
-        let _ = app.emit_to(
-            "shell",
-            "downloads://feedback",
+        feedback(
+            app,
+            transfer.origin.as_ref(),
             Feedback {
+                id: transfer.id.clone(),
                 site_id: site_id.into(),
                 user_id: transfer.user_id,
                 filename,
-                state: if completed.is_some() {
+                state: if pending {
+                    "unindexed"
+                } else if completed.is_some() {
                     "complete"
                 } else if transfer.cancelled {
                     "cancelled"
@@ -421,11 +521,19 @@ fn finished(app: &AppHandle, site_id: &str, transfer: Transfer, success: bool) {
             return;
         }
         let fr = crate::menus::french(app);
-        let body = match (completed.is_some(), fr) {
-            (true, false) => "Download complete.",
-            (true, true) => "Téléchargement terminé.",
-            (false, false) => "Download failed. Please try again from Moodle.",
-            (false, true) => "Échec du téléchargement. Réessayez depuis Moodle.",
+        let body = if pending {
+            if fr {
+                "Fichier enregistré. MoodBuro réessaiera de l’indexer au démarrage."
+            } else {
+                "File saved. MoodBuro will retry indexing at launch."
+            }
+        } else {
+            match (completed.is_some(), fr) {
+                (true, false) => "Download complete.",
+                (true, true) => "Téléchargement terminé.",
+                (false, false) => "Download failed. Please try again from Moodle.",
+                (false, true) => "Échec du téléchargement. Réessayez depuis Moodle.",
+            }
         };
         let mut notification = app
             .notification()
@@ -686,11 +794,91 @@ pub fn remove_file(app: &AppHandle, id: &str, confirmed: bool) -> Result<(), Str
         .store
         .lock()
         .map_err(|_| "Site storage unavailable.")?;
+    let root = app
+        .path()
+        .home_dir()
+        .map_err(|_| "Download folder unavailable.")?
+        .join("Moodle");
+    archive_file(&store, &root, id, None)?;
+    drop(store);
+    changed(app);
+    Ok(())
+}
+
+/// Take the lock separately per file, rechecking the preference and row before each move.
+pub fn archive_expired(app: AppHandle) {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Ok(home) = app.path().home_dir() else {
+            return;
+        };
+        let root = home.join("Moodle");
+        let state = app.state::<AppState>();
+        let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+            return;
+        };
+        let (days, before, ids) = {
+            let Ok(store) = state.store.lock() else {
+                return;
+            };
+            let Ok(settings) = store.settings() else {
+                return;
+            };
+            let days = settings.retention_days;
+            if days == 0 {
+                return;
+            }
+            let before = now.as_secs() as i64 - i64::from(days) * 86400;
+            (
+                days,
+                before,
+                store.expired_downloads(before).unwrap_or_default(),
+            )
+        };
+        let mut archived = false;
+        for id in ids {
+            let Ok(store) = state.store.lock() else { break };
+            if store.settings().map(|s| s.retention_days).ok() != Some(days) {
+                break;
+            }
+            archived |= archive_file(&store, &root, &id, Some(before)).is_ok();
+        }
+        if archived {
+            changed(&app);
+        }
+    });
+}
+
+fn archive_file(
+    store: &md_store::Store,
+    root: &Path,
+    id: &str,
+    before: Option<i64>,
+) -> Result<(), String> {
     let item = store
         .download(id)
         .map_err(|_| "Could not read download history.")?
         .filter(|d| d.state == "complete")
         .ok_or("This download is unavailable.")?;
+    if let Some(before) = before {
+        let site = store
+            .sites()
+            .map_err(|_| "Site storage unavailable.")?
+            .into_iter()
+            .find(|s| s.id == item.site_id)
+            .ok_or("Site unavailable.")?;
+        let expected = root
+            .join(format!("{}-{}", policy::safe_name(&site.name), site.id))
+            .join("Downloads");
+        let path = Path::new(&item.local_path);
+        if item.course_id.is_some()
+            || item.started_at <= 0
+            || item.started_at >= before
+            || path.parent() != Some(expected.as_path())
+            || !path.is_file()
+        {
+            return Err("This download is unavailable.".into());
+        }
+    }
     if store
         .download_file_referenced(&item.local_path, id)
         .map_err(|_| "Could not read download history.")?
@@ -704,13 +892,8 @@ pub fn remove_file(app: &AppHandle, id: &str, confirmed: bool) -> Result<(), Str
         .download_hash(id)
         .map_err(|_| "Could not read download history.")?
         .ok_or("Local changes cannot be checked. Remove this file in Finder.")?;
-    let root = app
-        .path()
-        .home_dir()
-        .map_err(|_| "Download folder unavailable.")?
-        .join("Moodle");
     let archive = uuid::Uuid::new_v4().to_string();
-    let result = md_os::offline::remove_copy(&root, Path::new(&item.local_path), &hash, &archive)
+    let result = md_os::offline::remove_copy(root, Path::new(&item.local_path), &hash, &archive)
         .map_err(|_| "Could not remove this downloaded file.")?;
     if result == md_os::offline::Removal::Kept {
         return Err("This file was edited or moved. Remove it in Finder.".into());
@@ -727,14 +910,85 @@ pub fn remove_file(app: &AppHandle, id: &str, confirmed: bool) -> Result<(), Str
     store
         .download_finish(id, &path.to_string_lossy(), "removed")
         .map_err(|_| "Could not update download history.")?;
-    drop(store);
-    changed(app);
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retention_archives_only_old_unmodified_unshared_loose_downloads() {
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let folder = root.join("Example-s/Downloads");
+        std::fs::create_dir_all(&folder).unwrap();
+        let store = md_store::Store::open(":memory:").unwrap();
+        assert_eq!(store.settings().unwrap().retention_days, 0);
+        store
+            .set_preferences(md_store::Change {
+                retention_days: Some(30),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(store.settings().unwrap().retention_days, 30);
+        store
+            .insert(&md_store::Site {
+                id: "s".into(),
+                name: "Example".into(),
+                wwwroot: "https://example.org".into(),
+                user_id: 7,
+                full_name: "Test".into(),
+            })
+            .unwrap();
+        for id in [
+            "old", "edited", "course", "boundary", "missing", "shared", "alias", "unknown",
+            "outside",
+        ] {
+            let path = match id {
+                "alias" => folder.join("shared"),
+                "outside" => root.join("outside"),
+                _ => folder.join(id),
+            };
+            std::fs::write(&path, "original").unwrap();
+            store
+                .download_insert(&md_store::Download {
+                    id: id.into(),
+                    site_id: "s".into(),
+                    filename: id.into(),
+                    local_path: path.to_string_lossy().into_owned(),
+                    state: "complete".into(),
+                    started_at: if id == "boundary" { 100 } else { 1 },
+                    course_id: (id == "course").then_some(4),
+                    course_name: None,
+                })
+                .unwrap();
+            if id != "unknown" {
+                store
+                    .fingerprint_download(id, 7, &md_os::offline::hash(&path).unwrap())
+                    .unwrap();
+            }
+        }
+        std::fs::write(folder.join("edited"), "changed").unwrap();
+        std::fs::rename(folder.join("missing"), root.join("moved")).unwrap();
+        let ids = store.expired_downloads(100).unwrap();
+        assert_eq!(ids.len(), 6);
+        for id in ids {
+            assert_eq!(
+                archive_file(&store, &root, &id, Some(100)).is_ok(),
+                id == "old",
+                "{id}"
+            );
+        }
+        let row = store.download("old").unwrap().unwrap();
+        assert_eq!(row.state, "removed");
+        assert_eq!(std::fs::read_to_string(row.local_path).unwrap(), "original");
+        assert!(!folder.join("old").exists());
+        for id in ["edited", "course", "boundary", "shared", "unknown"] {
+            assert!(folder.join(id).exists());
+        }
+        assert!(root.join("moved").exists() && root.join("outside").exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn completed_download_reuses_verified_offline_bytes_but_preserves_local_edits() {
         let root =
@@ -774,6 +1028,8 @@ mod tests {
             )
             .unwrap();
         let mut transfer = Transfer {
+            origin: None,
+            source: String::new(),
             id: "one".into(),
             staged: staged.clone(),
             folder: root.clone(),
@@ -795,7 +1051,17 @@ mod tests {
             course_name: None,
         };
         store.download_insert(&row).unwrap();
-        assert_eq!(complete(&store, &root, "s", &transfer).unwrap(), existing);
+        assert_eq!(
+            complete(
+                &store,
+                &root,
+                "s",
+                &transfer,
+                Staged::read(&root, &transfer.staged).unwrap()
+            )
+            .unwrap(),
+            existing
+        );
         assert!(store
             .file_referenced(&existing.to_string_lossy(), "c")
             .unwrap());
@@ -804,14 +1070,70 @@ mod tests {
         row.id = "two".into();
         transfer.id = "two".into();
         store.download_insert(&row).unwrap();
-        let published = complete(&store, &root, "s", &transfer).unwrap();
+        let published = complete(
+            &store,
+            &root,
+            "s",
+            &transfer,
+            Staged::read(&root, &transfer.staged).unwrap(),
+        )
+        .unwrap();
         assert_ne!(published, existing);
         assert_eq!(std::fs::read(&existing).unwrap(), b"my edits");
         assert_eq!(std::fs::read(published).unwrap(), b"same bytes");
+        std::fs::write(&transfer.staged, b"next").unwrap();
         site.user_id = 8;
         store.update(&site).unwrap();
-        assert!(complete(&store, &root, "s", &transfer).is_none());
+        assert!(complete(
+            &store,
+            &root,
+            "s",
+            &transfer,
+            Staged::read(&root, &transfer.staged).unwrap()
+        )
+        .is_none());
         std::fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn native_retry_ignores_late_callbacks_and_frees_capacity() {
+        let mut transfers = Transfers::new();
+        let url = "https://example.org/file";
+        let start = |transfers: &mut Transfers| {
+            let origin = Origin::new("popup-s-1", false);
+            assert_eq!(origin.popup().as_deref(), Some("chrome-popup-s-1"));
+            let key = ("s".to_owned(), origin.token.clone());
+            transfers.insert(
+                key.clone(),
+                Transfer {
+                    origin: Some(origin),
+                    source: url.into(),
+                    cancelled: false,
+                    ambiguous: false,
+                    finished: false,
+                    user_id: 1,
+                    id: "d".into(),
+                    staged: "/staged".into(),
+                    folder: "/folder".into(),
+                    filename: "file.pdf".into(),
+                    open_after: false,
+                },
+            );
+            key
+        };
+        let first = start(&mut transfers);
+        assert!(active_source(&transfers, "s", 1, url));
+        assert!(!active_source(&transfers, "s", 2, url));
+        transfers.get_mut(&first).unwrap().cancelled = true;
+        assert!(
+            finish_transfer(&mut transfers, &first, false)
+                .unwrap()
+                .cancelled
+        );
+        assert!(!active_source(&transfers, "s", 1, url));
+        let retry = start(&mut transfers);
+        assert!(finish_transfer(&mut transfers, &first, true).is_none());
+        assert!(finish_transfer(&mut transfers, &retry, true).is_some());
+        assert!(transfers.is_empty());
     }
     #[test]
     fn cancellation_is_terminal_and_reserves_the_url_against_late_callbacks() {
@@ -820,6 +1142,8 @@ mod tests {
         transfers.insert(
             key.clone(),
             Transfer {
+                origin: None,
+                source: String::new(),
                 id: "one".into(),
                 staged: "/staged".into(),
                 folder: "/folder".into(),
@@ -845,6 +1169,8 @@ mod tests {
         transfers.insert(
             key.clone(),
             Transfer {
+                origin: None,
+                source: String::new(),
                 id: "one".into(),
                 staged: "/staged".into(),
                 folder: "/folder".into(),

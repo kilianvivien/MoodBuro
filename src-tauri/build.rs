@@ -1,4 +1,14 @@
 fn main() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/spotlight.m");
+        cc::Build::new()
+            .file("src/spotlight.m")
+            .flag("-fobjc-arc")
+            .flag("-fblocks")
+            .compile("mb_spotlight");
+        println!("cargo:rustc-link-lib=framework=CoreSpotlight");
+        println!("cargo:rustc-link-lib=framework=UniformTypeIdentifiers");
+    }
     println!("cargo:rerun-if-env-changed=MOODBURO_UPDATE_PUBLIC_KEY");
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[

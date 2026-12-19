@@ -296,6 +296,8 @@ const french: Record<string, string> = {
     "Reconnectez cette organisation dans les Réglages pour rétablir ses identifiants.",
   "Could not remove this organisation’s credentials. Please try again.":
     "Impossible de supprimer les identifiants de cette organisation. Réessayez.",
+  "Could not export download history. The organisation was kept.":
+    "Impossible d’exporter l’historique. L’organisation a été conservée.",
   "Could not remove the saved organisation.":
     "Impossible de retirer l’organisation enregistrée.",
 

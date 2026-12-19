@@ -38,6 +38,29 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Move a shared path only if every reference belongs to this account,
+    /// every kind was selected and all snapshots agree.
+    pub fn removal_files(
+        &self,
+        site: &str,
+        downloads: bool,
+        offline: bool,
+    ) -> rusqlite::Result<Vec<(String, String)>> {
+        let mut stmt=self.0.prepare(
+            "WITH refs AS (
+                SELECT d.site_id,d.local_path,h.sha256,?2 AS selected FROM downloads d
+                LEFT JOIN download_hashes h ON h.download_id=d.id WHERE d.state='complete'
+                UNION ALL SELECT site_id,local_path,sha256,?3 FROM offline_copies
+            ) SELECT local_path,MIN(sha256) FROM refs GROUP BY local_path
+              HAVING MIN(site_id=?1 AND selected)=1 AND COUNT(sha256)=COUNT(*) AND COUNT(DISTINCT sha256)=1")?;
+        let rows = stmt.query_map(params![site, downloads, offline], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
+        rows.collect()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

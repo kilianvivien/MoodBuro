@@ -26,6 +26,7 @@ import {
   type Appearance,
   type FileHandling,
   type Language,
+  type RemovalChoices,
   type Site,
 } from "../ipc";
 import { useSites } from "../stores/sites";
@@ -63,7 +64,7 @@ const handlingOptions: readonly FileHandling[] = ["inline", "save", "open"];
 const fileKinds = ["pdf", "images"] as const;
 export type FileKind = (typeof fileKinds)[number];
 
-function RemoveConfirmation({
+export function RemoveConfirmation({
   site,
   removing,
   onCancel,
@@ -72,9 +73,14 @@ function RemoveConfirmation({
   site: Site;
   removing: boolean;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (choices: RemovalChoices) => void;
 }) {
   const { t } = useI18n();
+  const [choices, setChoices] = useState<RemovalChoices>({
+    downloads: false,
+    offline: false,
+    exportHistory: false,
+  });
   const cancel = useRef<HTMLButtonElement>(null);
   useEffect(() => cancel.current?.focus(), []);
   const titleId = `remove-${site.id}-title`;
@@ -99,6 +105,21 @@ function RemoveConfirmation({
       <p id={`remove-${site.id}-body`} className="confirm-body">
         {t.settings.removeBody}
       </p>
+      {(["downloads", "offline", "exportHistory"] as const).map((key) => (
+        <div className="confirm-body" key={key}>
+          <label>
+            <input
+              type="checkbox"
+              checked={choices[key]}
+              disabled={removing}
+              onChange={(event) =>
+                setChoices({ ...choices, [key]: event.target.checked })
+              }
+            />{" "}
+            {t.settings.removal[key]}
+          </label>
+        </div>
+      ))}
       <div className="confirm-actions">
         <button
           ref={cancel}
@@ -110,7 +131,7 @@ function RemoveConfirmation({
         </button>
         <button
           className="button destructive"
-          onClick={onConfirm}
+          onClick={() => onConfirm(choices)}
           disabled={removing}
         >
           {removing && (
@@ -146,7 +167,7 @@ function SiteRow({
   connection: Connection;
   onOpen: () => void;
   onReauthenticate: () => void;
-  onRemove: () => Promise<boolean>;
+  onRemove: (choices: RemovalChoices) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const refresh = useSites((state) => state.refresh);
@@ -177,10 +198,10 @@ function SiteRow({
     connection.phase !== "idle" && connection.siteId === site.id;
   const busy = connection.phase !== "idle";
 
-  async function confirm() {
+  async function confirm(choices: RemovalChoices) {
     setRemoving(true);
     // On success this row unmounts; only restore state when removal failed.
-    if (!(await onRemove())) {
+    if (!(await onRemove(choices))) {
       setRemoving(false);
       setConfirming(false);
       removeButton.current?.focus();
@@ -321,7 +342,7 @@ function SiteRow({
             setConfirming(false);
             removeButton.current?.focus();
           }}
-          onConfirm={() => void confirm()}
+          onConfirm={(choices) => void confirm(choices)}
         />
       )}
     </li>
@@ -347,6 +368,9 @@ export function Settings({
   onAppearance,
   onLanguage,
   onGlobalShortcut,
+  retentionDays,
+  retentionSaving,
+  onRetention,
   onFileHandling,
   onOpenSite,
   onReauthenticate,
@@ -386,10 +410,17 @@ export function Settings({
   onAppearance: (value: Appearance) => void;
   onLanguage: (value: Language) => void;
   onGlobalShortcut: (enabled: boolean) => void;
+  retentionDays: 0 | 30 | 90;
+  retentionSaving: boolean;
+  onRetention: (days: 0 | 30 | 90) => void;
   onFileHandling: (kind: FileKind, value: FileHandling) => void;
   onOpenSite: (id: string) => void;
   onReauthenticate: (id: string) => void;
-  onRemove: (id: string) => Promise<boolean>;
+  onRemove: (
+    id: string,
+    userId: number,
+    choices: RemovalChoices,
+  ) => Promise<boolean>;
   onAdd: () => void;
 }) {
   const [localSection, setLocalSection] = useState<SettingsSection>("general");
@@ -604,6 +635,26 @@ export function Settings({
                 />
               </div>
             ))}
+            <div className="group-row">
+              <div className="row-text">
+                <span className="row-title">{t.settings.retention}</span>
+                <span className="row-subtitle">{t.settings.retentionHint}</span>
+              </div>
+              <Segmented
+                name="retention"
+                legend={t.settings.retention}
+                value={String(retentionDays)}
+                disabled={retentionSaving}
+                onChange={(value) =>
+                  onRetention(value === "30" ? 30 : value === "90" ? 90 : 0)
+                }
+                options={[
+                  { value: "0", label: t.settings.retentionOff },
+                  { value: "30", label: t.settings.retention30 },
+                  { value: "90", label: t.settings.retention90 },
+                ]}
+              />
+            </div>
           </div>
           {settingsError && settingsErrorIn === "files" && (
             <p className="section-message error" role="alert">
@@ -643,7 +694,7 @@ export function Settings({
               <ul className="site-rows" role="list">
                 {sites.map((site, index) => (
                   <SiteRow
-                    key={site.id}
+                    key={`${site.id}:${site.userId}`}
                     site={site}
                     order={{
                       first: index === 0,
@@ -654,7 +705,9 @@ export function Settings({
                     connection={connection}
                     onOpen={() => onOpenSite(site.id)}
                     onReauthenticate={() => onReauthenticate(site.id)}
-                    onRemove={() => onRemove(site.id)}
+                    onRemove={(choices) =>
+                      onRemove(site.id, site.userId, choices)
+                    }
                   />
                 ))}
               </ul>

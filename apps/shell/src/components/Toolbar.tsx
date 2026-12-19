@@ -2,7 +2,6 @@ import {
   ArrowLeft,
   ArrowRight,
   CircleAlert,
-  CircleCheck,
   LoaderCircle,
   ExternalLink,
   Download,
@@ -22,6 +21,7 @@ import type {
 import { displayHost } from "../lib/site";
 import type { View } from "./Sidebar";
 import { useI18n } from "../i18n/context";
+import { DownloadStatus } from "./DownloadStatus";
 import type { ReactNode } from "react";
 
 const icon = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
@@ -124,39 +124,12 @@ export function Toolbar({
       <span>{sessionMessage}</span>
     </div>
   );
-  const feedback = !alert && !session && downloadFeedback && (
-    <div
-      className="download-feedback"
-      data-state={downloadFeedback.state}
-      role="status"
-    >
-      {downloadFeedback.state === "downloading" ? (
-        <LoaderCircle className="spin" {...icon} />
-      ) : downloadFeedback.state === "complete" ? (
-        <CircleCheck {...icon} />
-      ) : (
-        <CircleAlert {...icon} />
-      )}
-      <button
-        className="download-feedback-link"
-        onClick={onDownloads}
-        title={`${t.downloads.feedback[downloadFeedback.state](
-          downloadFeedback.filename,
-        )}\n${tip(t.toolbar.downloads, "⌥⌘L")}`}
-      >
-        {t.downloads.feedback[downloadFeedback.state](
-          downloadFeedback.filename,
-        )}
-      </button>
-      <button
-        className="tool small"
-        aria-label={t.toolbar.dismissLabel}
-        title={t.toolbar.dismiss}
-        onClick={onDismissDownload}
-      >
-        <X size={13} aria-hidden="true" />
-      </button>
-    </div>
+  const feedback = downloadFeedback && (
+    <DownloadStatus
+      item={downloadFeedback}
+      onOpen={onDownloads}
+      onDismiss={onDismissDownload}
+    />
   );
   const quickOpen = onQuickOpen && (
     <button

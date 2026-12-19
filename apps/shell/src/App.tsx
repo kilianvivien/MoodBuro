@@ -11,13 +11,16 @@ import {
   desktop,
   ipc,
   message,
+  type RemovalChoices,
   type DownloadFeedback,
+  type DownloadProgress,
   type MoodlePage,
   type NavAction,
   type Bookmark,
   type SessionRecovery,
   type UnreadStatus,
 } from "./ipc";
+import { updateTransfers, updateProgress } from "./lib/downloadFeedback";
 import { useSites } from "./stores/sites";
 import { useSettings } from "./stores/settings";
 import { useAssistant } from "./stores/assistant";
@@ -102,7 +105,7 @@ function preloadViews() {
 }
 
 /** Last removal: the site's name on success, else the raw backend error. */
-type Removal = { name: string | undefined } | { error: string };
+type Removal = { name: string | undefined; kept: number } | { error: string };
 
 export default function App() {
   const { sites, active, refresh, select } = useSites();
@@ -141,8 +144,10 @@ export default function App() {
   const [settingsSection, setSettingsSection] =
     useState<SettingsSection>("general");
   const [view, setView] = useState<View>("onboarding");
-  const [downloadFeedback, setDownloadFeedback] =
-    useState<DownloadFeedback | null>(null);
+  const [transfers, setTransfers] = useState<DownloadFeedback[]>([]);
+  const downloadFeedback = transfers.find((item) =>
+    sites.some((s) => s.id === item.siteId && s.userId === item.userId),
+  );
   const [unread, setUnread] = useState<UnreadStatus[]>([]);
   const [recoveries, setRecoveries] = useState<SessionRecovery[]>([]);
   const [ready, setReady] = useState(false);
@@ -248,7 +253,7 @@ export default function App() {
     }
   }
   const showDownloads = () => {
-    setDownloadFeedback(null);
+    setTransfers([]);
     return showLocal("downloads");
   };
 
@@ -390,17 +395,22 @@ export default function App() {
     }
   }
 
-  async function removeSite(id: string) {
+  async function removeSite(
+    id: string,
+    userId: number,
+    choices: RemovalChoices,
+  ) {
     const name = sites.find((s) => s.id === id)?.name;
     setRemoved(null);
     dispatch({ type: "dismiss" });
     try {
-      await ipc.removeSite(id);
+      const kept = await ipc.removeSite(id, userId, choices);
+      setRemoved({ name, kept });
     } catch (cause) {
       setRemoved({ error: message(cause) });
       return false;
     }
-    setRemoved({ name });
+
     await refresh().catch(failed);
     return true;
   }
@@ -417,7 +427,24 @@ export default function App() {
       setError(null);
       dispatch({ type: "dismiss" });
       setPalette(false);
-      if (result.kind === "site") {
+      if (result.kind === "session") {
+        if (
+          useSites
+            .getState()
+            .sites.some(
+              (site) =>
+                site.id === result.siteId && site.userId === result.userId,
+            )
+        ) {
+          showTimetable(result.siteId, {
+            show: {
+              date: result.date,
+              weekKey: result.weekKey,
+              uid: result.uid,
+            },
+          });
+        }
+      } else if (result.kind === "site") {
         select(result.siteId);
         setView("site");
       } else {
@@ -583,7 +610,15 @@ export default function App() {
     // Reopen the first organisation instead of the empty onboarding view.
     const first = useSites.getState().sites[0];
     const linked = await consumeLink();
-    if (!linked && first) await openSite(first.id);
+    if (!linked && first) {
+      // Finder can deliver a file before the shell's navigation listener exists.
+      // Check the native grants after restoring the site so it cannot hide the draft.
+      await openSite(first.id);
+      if (desktop && !cancelled()) {
+        const drafts = await ipc.uploadFiles().catch(() => []);
+        if (!cancelled() && drafts.length > 0) await showLocal("uploads");
+      }
+    }
     if (!cancelled()) setReady(true);
   });
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -644,7 +679,10 @@ export default function App() {
       ),
       listen<string>("shell://error", (e) => setError(e.payload)),
       listen<DownloadFeedback>("downloads://feedback", (e) =>
-        setDownloadFeedback(e.payload),
+        setTransfers((current) => updateTransfers(current, e.payload)),
+      ),
+      listen<DownloadProgress[]>("downloads://progress", (e) =>
+        setTransfers((current) => updateProgress(current, e.payload)),
       ),
       // View › AI Assistant (⇧⌘A).
       listen("assistant://toggle", () => void toggleAssistant()),
@@ -679,9 +717,11 @@ export default function App() {
       ? { tone: "error", error: removed.error, context: "remove" }
       : {
           tone: "success",
-          text: removed.name
-            ? t.settings.removed(removed.name)
-            : t.settings.removedUnnamed,
+          text: removed.kept
+            ? t.settings.removedKept(removed.kept)
+            : removed.name
+              ? t.settings.removed(removed.name)
+              : t.settings.removedUnnamed,
         }
     : reauthOutcome
       ? reauthOutcome.error
@@ -735,16 +775,12 @@ export default function App() {
           onAssistant={ready ? () => void toggleAssistant() : undefined}
           assistantOpen={assistantOpen && !assistantClosing}
           onLeave={leave}
-          downloadFeedback={
-            sites.some(
-              (s) =>
-                s.id === downloadFeedback?.siteId &&
-                s.userId === downloadFeedback?.userId,
+          downloadFeedback={downloadFeedback}
+          onDismissDownload={() =>
+            setTransfers((current) =>
+              current.filter((item) => item.id !== downloadFeedback?.id),
             )
-              ? downloadFeedback
-              : null
           }
-          onDismissDownload={() => setDownloadFeedback(null)}
           onDownloads={() => void showDownloads()}
           paused={palette}
           nextSession={
@@ -925,6 +961,9 @@ export default function App() {
                 globalShortcut={settings.globalShortcut}
                 globalShortcutSaving={settings.saving.globalShortcut}
                 shortcutUnavailable={settings.shortcutUnavailable}
+                retentionDays={settings.retentionDays}
+                retentionSaving={settings.saving.retentionDays}
+                onRetention={settings.setRetentionDays}
                 files={{ pdf: settings.pdf, images: settings.images }}
                 filesSaving={{
                   pdf: settings.saving.pdf,
@@ -932,6 +971,7 @@ export default function App() {
                 }}
                 settingsError={settings.error}
                 settingsErrorIn={
+                  settings.errorField === "retentionDays" ||
                   settings.errorField === "pdf" ||
                   settings.errorField === "images"
                     ? "files"

@@ -57,20 +57,22 @@ define_class!(
         #[unsafe(method(_webView:saveDataToFile:suggestedFilename:mimeType:originatingURL:))]
         fn save(&self, _view: &WKWebView, data: &NSData, filename: &NSString, mime: &NSString, origin: Option<&NSURL>) {
             let ivars = self.ivars();
-            let Some(origin) = origin.and_then(|origin| origin.absoluteString()).and_then(|s| url::Url::parse(&s.to_string()).ok()) else { return; };
+            let attempt=crate::downloads::Origin::new(&ivars.label,false);
+            let invalid=||crate::downloads::report_error(&ivars.app,Some(&attempt),"This PDF could not be saved. Use Moodle’s file download link.");
+            let Some(origin) = origin.and_then(|origin| origin.absoluteString()).and_then(|s| url::Url::parse(&s.to_string()).ok()) else { invalid(); return; };
             if mime.to_string() != "application/pdf" || data.len() > 128 * 1024 * 1024 {
-                let _ = ivars.app.emit_to("shell", "shell://error", "This PDF could not be saved. Use Moodle’s file download link.");
+                invalid();
                 return;
             }
             let bytes = data.to_vec();
-            let Some(filename) = md_os::downloads::pdf_save_name(&mime.to_string(), &bytes, &filename.to_string()) else { return; };
+            let Some(filename) = md_os::downloads::pdf_save_name(&mime.to_string(), &bytes, &filename.to_string()) else { invalid(); return; };
             let app = ivars.app.clone();
             let site = ivars.site.clone();
             let user_id = ivars.user_id;
             tauri::async_runtime::spawn_blocking(move || {
                 use std::io::Write;
                 let mut destination = std::path::PathBuf::from(filename);
-                if !crate::downloads::handle_for_user(&app, &site, tauri::webview::DownloadEvent::Requested { url: origin.clone(), destination: &mut destination }, Some(user_id)) { return; }
+                if !crate::downloads::handle_attempt(&app, &site, tauri::webview::DownloadEvent::Requested { url: origin.clone(), destination: &mut destination }, Some(user_id),Some(&attempt)) { return; }
                 let result = (|| -> std::io::Result<()> {
                     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&destination)?;
                     file.write_all(&bytes)?;
@@ -81,7 +83,7 @@ define_class!(
                     if !status.success() { return Err(std::io::Error::other("Could not quarantine PDF")); }
                     Ok(())
                 })();
-                crate::downloads::handle(&app, &site, tauri::webview::DownloadEvent::Finished { url: origin, path: Some(destination), success: result.is_ok() });
+                crate::downloads::handle_attempt(&app, &site, tauri::webview::DownloadEvent::Finished { url: origin, path: Some(destination), success: result.is_ok() },Some(user_id),Some(&attempt));
             });
         }
     }
@@ -99,14 +101,21 @@ pub fn install(
     let label = view.label().to_owned();
     view.with_webview(move |native| {
         DELEGATES.with(|delegates| {
-            if delegates.borrow().contains_key(&label) {
-                return;
-            }
             // The native handle is valid for this main-thread closure. Retain both
             // delegates because WKWebView's delegate property itself is weak.
             unsafe {
                 let webview: &WKWebView = &*native.inner().cast();
                 if let Some(original) = webview.UIDelegate() {
+                    // A recreated view can reuse the previous label.
+                    if delegates.borrow().values().any(|d| {
+                        std::ptr::eq(
+                            Retained::as_ptr(d).cast::<AnyObject>(),
+                            Retained::as_ptr(&original).cast::<AnyObject>(),
+                        )
+                    }) {
+                        return;
+                    }
+
                     let delegate = MainThreadMarker::new()
                         .expect("main thread")
                         .alloc::<PdfSaveDelegate>()
