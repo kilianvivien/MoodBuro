@@ -1,116 +1,46 @@
-<p align="center"><img src="assets/app-icon.png" width="112" alt="MoodBuro icon" /></p>
+<p align="center">
+  <img src="assets/app-icon.png" width="112" alt="MoodBuro" />
+</p>
 <h1 align="center">MoodBuro</h1>
-<p align="center"><strong>Your Moodle, at home on your Mac.</strong><br/>A lightweight desktop home for your organisation’s Moodle.</p>
-<p align="center"><a href="README.md">Français</a> · English</p>
+<p align="center">
+  <a href="README.md">Français</a> · <strong>English</strong>
+</p>
+<p align="center">
+  Your Moodle courses, deadlines and files in one Mac app.
+</p>
+<p align="center">
+  <a href="https://github.com/kilianvivien/MoodBuro/releases/latest"><strong>Download for macOS</strong></a> ·
+  <a href="https://github.com/kilianvivien/MoodBuro/releases">Release notes</a> ·
+  <a href=".github/HISTORY.en.md">Release history</a>
+</p>
 
-MoodBuro hosts the **real Moodle site** in a macOS application, keeping your organisations, courses and tools close at hand. Enter your organisation’s Moodle address and sign in on its own page.
+MoodBuro brings your organisation’s Moodle site to macOS. Open a pinned course from the Dock, find an activity with Spotlight or read a saved document offline. You can add multiple organisations and use the app in English or French.
 
-## Download and install
+## Install and sign in
 
-**[Download the latest MoodBuro release for macOS](https://github.com/kilianvivien/MoodBuro/releases/latest)**
+The universal DMG includes **Apple Silicon and Intel** builds. The configured minimum is **macOS 12**.
 
-The universal DMG includes **Apple Silicon and Intel** binaries, with macOS 12 as the configured minimum. Download the DMG and `SHA256SUMS.txt`, verify the checksum, then drag MoodBuro into Applications. Quit the app before replacing it during an upgrade.
+1. Download the `.dmg` and `SHA256SUMS.txt` from the [latest stable release](https://github.com/kilianvivien/MoodBuro/releases/latest).
+2. In your download folder, run `shasum -a 256 MoodBuro_*_universal.dmg`. Check that the result matches the entry for that filename in `SHA256SUMS.txt`.
+3. Open the DMG and drag **MoodBuro** into **Applications**. If you’re replacing an older version, quit it first with ⌘Q.
+4. Launch MoodBuro, enter your organisation’s Moodle URL and sign in on its usual login page.
 
-MoodBuro uses **ad hoc signing**. Because the app lacks notarization, macOS may require first-launch approval in System Settings → Privacy & Security. From version 0.2.0, check for the update in Settings → General. For a first installation or an earlier version, install the DMG manually.
+> [!IMPORTANT]
+> MoodBuro is ad hoc signed and has not been notarised by Apple. On first launch, macOS may ask you to allow it in **System Settings → Privacy & Security**.
 
-## New in 0.6.0
+In-app updates are available under **Settings → General** from version 0.2.0 onwards. In the current version, choose **MoodBuro → Check for Updates** to check manually.
 
-- Follow downloads in the toolbar and Moodle popups, retry cancelled transfers and recover interrupted saves.
-- Open courses from the Dock, find cached titles in Spotlight and prepare a draft from Finder’s Services menu.
-- Choose optional download archiving in Settings → Files. When removing an organisation, you can archive downloads and offline files separately and export download history.
-- Open or mark notifications as read from macOS, and export a redacted diagnostic report from Help.
+## Everyday use
 
-## Fixes in 0.5.3
-
-- Web search in the AI Assistant now works when Mistral 5 Flash or Mistral 5 Nano is the selected model. These models can’t search the web themselves, so MoodBuro runs the search with Mistral Small instead. As before, only the search query is sent.
-- When a model can’t run web search, the answer now says so and suggests choosing another Mistral model in Settings, instead of reporting that web search is unavailable.
-
-## Fixes in 0.5.1
-
-- Timetable imports now offer a single group choice when an activity lists a separate session for each group. Choosing a group keeps its session in your agenda. Leaving the choice unanswered keeps every session.
-- Negotiation simulations that list roles on separate rows now offer those roles as group choices, with the room and coaches for each role.
-
-## What’s new in 0.5.0
-
-- **Optional web search with Mistral AI.** Turn on **Search the web** in Settings › AI Assistant to let answers cite public web pages. MoodBuro sends only the search query, without your conversation, Moodle context or keys, and shows it under the answer. When Moodle context is attached, you approve each query first.
-- The Mistral AI assistant now uses Mistral’s Conversations API. Conversations still stay in memory on your Mac and are not stored by Mistral.
-- **Notification bursts.** MoodBuro now reads up to 100 new Moodle notifications between two checks instead of only the latest 20.
-- **Lighter startup.** Secondary views load on first use, and requests to each site share one connection pool. Narrow windows and the French interface are tidier.
-
-## Fixes in 0.4.3
-
-- Moodle links in the timetable stay with their own session. In some weeks, a link could also appear, without a label, on every other session of the same module.
-- Speaker lines that end with a colon, such as “Modération :” or “Table ronde :”, now appear with the name that follows instead of as a separate speaker.
-- Role-play sessions that list each role on its own row now offer those roles under **Your group**. Choose yours to see the room and speakers for that role.
-
-## Fixes in 0.4.2
-
-- Separators set the next timetable session apart in the macOS menu bar.
-- The upcoming sessions panel opens smoothly over the Moodle page.
-
-## What’s new in 0.4.1
-
-- **Session cards under the toolbar calendar**. The panel opens directly below the button and groups upcoming sessions by day. Select a card to open that session in Agenda › Timetable.
-- **Shorter session titles in the macOS menu bar**. Select a session to see its full title, time and room in the timetable.
-- **MoodBuro › Check for Updates** starts a manual check. With automatic checks enabled, MoodBuro sends a macOS notification when it finds a newer version at launch or during a scheduled check.
-
-## What’s new in 0.4.0
-
-- **Timetable sessions in Agenda › Upcoming** appear alongside Moodle deadlines and events. Select a session to open its saved week.
-- **Next session in the window toolbar and menu bar icon** shows the current or next class. The toolbar menu lists up to four sessions over the next seven days.
-- **Open as Timetable** is available on eligible course files before they’re saved and in the native PDF reader on supported sites.
-
-## Fixes in 0.3.5
-
-- Workshops with paired subgroups, such as `Groupe 1A & 1B`, offer one choice per pair and show the room and instructor printed for that pair.
-- When a workshop and independent study run in complementary time slots, choosing your workshop group keeps the independent-study slot assigned to that group.
-
-## What’s new in 0.3.4
-
-- **One group choice for repeated sessions**: when several sessions of the same course offer the same groups in a week, the session panel offers to apply your group to the others (“Apply “Groupe 2” to the 2 Other Sessions”). Answers you already gave are never changed, and Friday rotation workshops keep their single shared choice.
-- Timetable reading follows InspCal 2.3: in weeks read or edited from now on, outdated links to the former ENA Moodle’s resource pages are no longer listed under speakers. Direct biography files are kept. Saving an earlier week again may show those sessions as changed once.
-- **Open as Timetable on saved course files**: a saved copy of a timetable PDF in a course’s files opens straight into Agenda › Timetable, as in Downloads.
-
-## What’s new in 0.3.2
-
-- **The AI assistant reads your timetable**: ask questions such as “What are my classes today, and where?”. It answers from the weeks saved in MoodBuro, with Paris times, rooms and speakers. Access is read-only, and the assistant only offers it for organisations with InspCal timetables when Moodle context is attached.
-- **Session cards in answers**: each cited session appears under the answer with its day, times, room, and whether it is remote or tentative. Choosing a card opens that week in Agenda › Timetable.
-- With Moodle context sharing on, the sessions the assistant looks up (title, times, room and speakers) are sent to the AI provider along with the rest of the context.
-- Timetable reading: support for the 16–20 November week (half-cohort headings, groups that wrap across lines, the vote end-time rule).
-
-## Fixes in 0.3.1
-
-- Participation choices remain readable in narrow panels, including French labels.
-- Returning to Agenda no longer replays an already handled timetable request, avoiding a misleading “page changed” error.
-- Sessions keep their identities after a group choice, preventing disappearing events when saving and incorrect “outside your week” entries. ICS exports preserve those identities too; saves now reject duplicate IDs instead of overwriting a session.
-
-If a session disappeared from a week saved with 0.3.0, reopen its choices and save them again after updating to restore it.
-
-## What’s new in 0.3.0
-
-- **InspCal timetables for INSP’s Moodle**: open a supported PDF from the Moodle context menu or Downloads, then find saved weeks in Agenda, even offline.
-- **Week and list views**, with rooms, speakers, links and group or attendance choices. Review changes before saving a corrected week.
-- **Calendar sync** to a dedicated “Emploi du temps” calendar, plus ICS export. InspCal settings let you choose the cohort, event prefix and exported reminders.
-
-## Your courses, at home on the Mac
-
-- **Multiple Moodle organisations**, each with its own account, editable abbreviation and, on macOS 14+, a separate persistent WebKit profile.
-- **Quiet native chrome**, real window controls, native menus, a compact toolbar and remembered window size and position.
-- **French and English**, automatic or explicit language selection, automatic/light/dark appearance, and contrast and motion preferences.
-- **Quick Open with ⌘K**, to find courses, activities, organisations and local views over the current page.
-
-| Feature | What you can do |
+| Task | How to do it |
 | --- | --- |
-| Bookmarks | Save a Moodle page with ⌘D, rename it and choose from eight icons. Five bookmarks appear in the sidebar; additional entries use a native overflow menu. |
-| Notifications | Read the inbox, manage read state and see counts in the sidebar, Dock and menu bar. |
-| Courses and agenda | Find courses, activities and deadlines, pin courses and export the agenda as ICS. |
-| Reminders | Enable local reminders per organisation or choose a reminder for a deadline. Reminders default off. |
-| Downloads | Track transfers, search history, open files or reveal them in Finder, with organisation/course routing when the course is identified. |
-| Offline files | Select course files to keep on the Mac and refresh them manually, preserving local edits and previous versions. |
-| Document readers | View supported PDF and Office documents in native reader windows. |
-| Optional AI assistant | Use Albert API or Mistral AI with your own key, attach Moodle context explicitly, follow sources and confirm proposed actions. With Mistral AI, optionally search the public web. |
+| Find a course | Press ⌘K to search for a course or activity. Bookmark the current page with ⌘D. |
+| Plan your week | Review deadlines in Agenda, enable local reminders or export events as ICS. Reminders are off by default. |
+| Catch up on notifications | Open a Moodle notification or mark it as read from macOS. The Dock and menu bar show unread counts. |
+| Work offline | Save selected course files and refresh them manually. MoodBuro preserves local edits and previous versions. |
+| Prepare an assignment | Select a file in Finder and use the **Services** menu to prepare a draft. You decide when to submit it. |
 
-The assistant can find courses, activities, notifications, files and deadlines, as well as sessions from saved timetable weeks. Actions that change data or save a file require confirmation. With web search on, each query is shown under the answer, and is confirmed first when Moodle context is attached. Conversations stay in memory until quit.
+**For INSP Moodle users**, choose **Open as Timetable** on an InspCal-compatible PDF. Pick your group, review the sessions and save the week. You can then view it offline or sync it with Apple Calendar.
 
 ## Useful shortcuts
 
@@ -125,26 +55,29 @@ The assistant can find courses, activities, notifications, files and deadlines, 
 
 Closing the window hides it while notification polling and reminders keep running. **Quit** stops the app. If Moodle temporarily limits automatic sign-in after a restart, the toolbar explains the wait and shows the next retry time.
 
-## Credentials and local data
+## Privacy and optional AI
 
-MoodBuro never draws a Moodle password form. Tokens and API keys stay in Rust and the OS credential store, never in SQLite or the local UI. On macOS they share one Keychain item and one startup read. The first migration can still prompt for each old item.
+- **Sign-in.** You enter your password on your organisation’s login page. MoodBuro stores tokens and API keys in macOS Keychain. On macOS 14 and later, each organisation has a separate persistent WebKit profile.
+- **Local data.** Spotlight indexes cached titles only, excluding file contents. Removing an organisation clears its credentials and metadata. Downloads stay on your Mac by default. Shared SSO sessions may persist on older macOS versions.
+- **Optional assistant.** Bring your own Albert API or Mistral AI key. If you attach Moodle context, your provider receives the data the assistant retrieves. MoodBuro keeps the conversation in memory until you quit and asks before changing data or saving a file.
+- **Mistral web search.** Only the search query goes to the search service. When Moodle context is attached, you approve each query before it is sent.
 
-Remote Moodle and login pages have no privileged IPC access. Downloads are restricted to the allowed HTTPS origin. Bookmarks are local and account-bound; removing or replacing the account clears them.
+## Development
 
-Removing an organisation deletes its credentials and metadata and requests isolated-profile removal. Downloaded files remain. WebKit deletion is asynchronous; some shared browser data and SSO sessions can remain on older macOS versions.
-
-## Develop and verify
-
-Install Node 22+, pnpm 9.15.9, Rust and Xcode tools. The Rust compiler is pinned in `rust-toolchain.toml`.
+On a Mac, install the Xcode command line tools, Node.js ≥ 22.12.0, pnpm 9.15.9, Python 3 and Rust via rustup. The Rust version is pinned in [rust-toolchain.toml](rust-toolchain.toml).
 
 ```sh
 git clone https://github.com/kilianvivien/MoodBuro.git
 cd MoodBuro
 pnpm install --frozen-lockfile
+python3 scripts/prepare-inspcal-pdfium.py
 pnpm tauri dev
 ```
 
 `pnpm dev` runs the frontend alone. Real authentication and secure storage require Tauri. The demo at `http://127.0.0.1:1420/?mac&demo` uses fictional in-memory data without a real Moodle session.
+
+<details>
+<summary>Local checks</summary>
 
 ```sh
 pnpm lint
@@ -157,9 +90,7 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 python3 scripts/check-security.py
 ```
 
-Version 0.1.0 passed **109 frontend and 112 Rust tests**, plus formatting, builds, Clippy and IPC permission checks. Automated tests and synthetic HTTP contracts do not replace real-account and platform qualification.
-
-GitHub runs CI automatically for pull requests. After pushing a commit directly to a branch, you can run CI from the Actions tab.
+</details>
 
 ## Architecture
 
@@ -170,7 +101,6 @@ GitHub runs CI automatically for pull requests. After pushing a commit directly 
 The current distribution targets macOS. Full macOS-version, Intel runtime, SSO, native notification and accessibility qualification remains open, alongside installed update qualification. Developer ID signing and notarization are not planned. Windows and Linux remain later targets.
 
 The native PDF Save adapter uses a private WebKit callback and requires macOS compatibility qualification. MoodBuro is generic: no organisation is preconfigured. This project is independent of Moodle HQ.
-
 
 ## License
 
