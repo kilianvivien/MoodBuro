@@ -231,6 +231,11 @@ const french: Record<string, string> = {
     "Confirmez d’abord l’ouverture de ce fichier.",
   "Could not open the downloaded file.":
     "Impossible d’ouvrir le fichier téléchargé.",
+  "Could not open System Settings.": "Impossible d’ouvrir Réglages Système.",
+  "Could not save the diagnostics file.":
+    "Impossible d’enregistrer le fichier de diagnostics.",
+  "Could not show the diagnostics file.":
+    "Impossible d’afficher le fichier de diagnostics.",
   "Could not reveal the downloaded file.":
     "Impossible d’afficher le fichier téléchargé dans le Finder.",
   "Could not prepare PDF saving.":

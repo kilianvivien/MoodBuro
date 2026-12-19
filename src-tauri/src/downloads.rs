@@ -359,6 +359,14 @@ fn finished(app: &AppHandle, site_id: &str, transfer: Transfer, success: bool) {
             None
         };
         if completed.is_none() {
+            crate::diagnostics::record(
+                crate::diagnostics::Category::Downloads,
+                if transfer.cancelled {
+                    "transfer cancelled"
+                } else {
+                    "transfer failed or could not be published"
+                },
+            );
             let _ = store.download_finish(
                 &transfer.id,
                 &transfer.staged.to_string_lossy(),

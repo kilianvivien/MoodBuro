@@ -63,7 +63,12 @@ pub fn install_click_handler(app: &AppHandle) -> tauri_plugin_notification::Resu
             }
             return;
         }
-        if action.action_id() != "tap" {
+        if action.action_id() == MARK_READ {
+            mark_read_action(&handle, notification);
+            return;
+        }
+        // "Open" does what a click on the notification does.
+        if action.action_id() != "tap" && action.action_id() != OPEN {
             return;
         }
         let extra = |key| {
@@ -136,6 +141,94 @@ pub fn install_click_handler(app: &AppHandle) -> tauri_plugin_notification::Resu
                 }
             }
         });
+    })
+}
+
+/// The actions of an individual Moodle notification (MAC-3).
+const OPEN: &str = "moodle-open";
+const MARK_READ: &str = "moodle-read";
+
+/// Registers the Moodle notification actions in the current language and returns the
+/// action type to attach. macOS tells actions apart by title, so the two titles differ.
+fn moodle_actions(app: &AppHandle, fr: bool) -> &'static str {
+    use tauri_plugin_notification::{Action, ActionType};
+    let category = if fr { "moodle-fr" } else { "moodle-en" };
+    let _ = app
+        .notification()
+        .register_action_types(vec![ActionType::builder(category)
+            .actions(vec![
+                Action::builder(OPEN, if fr { "Ouvrir" } else { "Open" })
+                    .foreground(true)
+                    .build(),
+                Action::builder(
+                    MARK_READ,
+                    if fr {
+                        "Marquer comme lue"
+                    } else {
+                        "Mark as Read"
+                    },
+                )
+                .build(),
+            ])
+            .build()]);
+    category
+}
+
+/// What Mark as Read acts on: the organisation, the Moodle user the alert was shown for,
+/// and the notification.
+fn read_target(extra: impl Fn(&str) -> Option<String>) -> Option<(String, i64, i64)> {
+    Some((
+        extra("siteId")?,
+        extra("userId")?.parse().ok()?,
+        extra("notificationId")?.parse().ok()?,
+    ))
+}
+
+/// Marks one notification read through the inbox's own path, which checks the saved
+/// account, the cached notification and Moodle's answer. An alert shown for another
+/// Moodle user, or for a notification no longer cached, does nothing.
+fn mark_read_action(
+    app: &AppHandle,
+    notification: Option<&tauri_plugin_notification::ActiveNotification>,
+) {
+    let Some((site, user, id)) = read_target(|key| {
+        notification
+            .and_then(|n| n.extra().get(key))
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+    }) else {
+        return;
+    };
+    let current = app
+        .state::<AppState>()
+        .store
+        .lock()
+        .ok()
+        .and_then(|store| store.sites().ok())
+        .is_some_and(|sites| sites.iter().any(|s| s.id == site && s.user_id == user));
+    if !current {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Success wakes the worker, whose next poll refreshes the inbox and counts.
+        if let Err(error) = crate::library::mark_read(&app, &site, Some(id)).await {
+            crate::tray::show(&app);
+            crate::menus::show_local_view(&app, "inbox");
+            let _ = app.emit_to("shell", "shell://error", error);
+        }
+    });
+}
+
+/// The diagnostics line for an organisation's new connection state; one per change,
+/// never naming the organisation.
+fn connection_change(connection: &str) -> Option<&'static str> {
+    Some(match connection {
+        "online" => "check succeeded",
+        "offline" => "check failed: offline",
+        "reauth" => "check failed: sign-in expired",
+        "error" => "check failed: error",
+        _ => return None,
     })
 }
 
@@ -285,6 +378,7 @@ async fn run(
             else {
                 return;
             };
+            let before = worker.status.connection;
             match result {
                 Ok((notifications, messages, response)) => {
                     let unread = notifications.saturating_add(messages);
@@ -311,6 +405,16 @@ async fn run(
                         worker.status.messages = messages;
                         worker.status.connection = "online";
                         failures = 0;
+                        let fr = crate::menus::is_french(
+                            state
+                                .store
+                                .lock()
+                                .expect("store")
+                                .settings()
+                                .unwrap_or_default()
+                                .language,
+                        );
+                        let actions = moodle_actions(&app, fr);
                         // Bounded, plain-text OS delivery; never include HTML, URLs or tokens.
                         for item in batch.alerts.iter().take(5) {
                             let body: String = item
@@ -324,20 +428,16 @@ async fn run(
                                 .builder()
                                 .title(&site.name)
                                 .extra("siteId", &site.id)
+                                .extra("userId", site.user_id.to_string())
+                                .extra("notificationId", item.id.to_string())
+                                .action_type_id(actions)
                                 .body(body)
                                 .show();
                         }
                         if batch.alerts.len() > 5 {
                             let count = batch.alerts.len() - 5;
-                            let body = if crate::menus::is_french(
-                                state
-                                    .store
-                                    .lock()
-                                    .expect("store")
-                                    .settings()
-                                    .unwrap_or_default()
-                                    .language,
-                            ) {
+                            // The summary stands for several notifications: no actions.
+                            let body = if fr {
                                 format!("+{count} autres notifications")
                             } else {
                                 format!("+{count} more notifications")
@@ -365,6 +465,14 @@ async fn run(
                     } else {
                         "error"
                     };
+                }
+            }
+            if worker.status.connection != before {
+                if let Some(message) = connection_change(worker.status.connection) {
+                    crate::diagnostics::record(
+                        crate::diagnostics::Category::Notifications,
+                        message,
+                    );
                 }
             }
         }
@@ -409,4 +517,53 @@ async fn poll(
         items.notifications.extend(next.notifications);
     }
     Ok((notifications, conversations, items))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn connection_changes_have_fixed_diagnostics_text() {
+        assert_eq!(connection_change("online"), Some("check succeeded"));
+        assert_eq!(
+            connection_change("reauth"),
+            Some("check failed: sign-in expired")
+        );
+        assert_eq!(connection_change("checking"), None);
+    }
+
+    #[test]
+    fn mark_read_needs_the_site_user_and_a_numeric_notification() {
+        let extras = |pairs: &'static [(&'static str, &'static str)]| {
+            move |key: &str| {
+                pairs
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, v)| (*v).to_owned())
+            }
+        };
+        assert_eq!(
+            read_target(extras(&[
+                ("siteId", "site"),
+                ("userId", "7"),
+                ("notificationId", "42")
+            ])),
+            Some(("site".into(), 7, 42))
+        );
+        // The "+N more" summary and older alerts carry no notification or user.
+        assert_eq!(read_target(extras(&[("siteId", "site")])), None);
+        assert_eq!(
+            read_target(extras(&[
+                ("siteId", "site"),
+                ("userId", "7"),
+                ("notificationId", "1;2")
+            ])),
+            None
+        );
+        assert_eq!(
+            read_target(extras(&[("siteId", "site"), ("notificationId", "42")])),
+            None
+        );
+    }
 }

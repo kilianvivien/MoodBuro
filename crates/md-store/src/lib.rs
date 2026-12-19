@@ -198,6 +198,8 @@ pub use timetable::{
     week_diff, CommitError, Committed, SessionWrite, StoredSession, TimetableWeek, WeekDiff,
     WeekSummary, TIMETABLE_REMINDER_SECONDS,
 };
+/// How many recently opened courses each organisation keeps.
+pub const RECENT_COURSES: i64 = 10;
 pub struct Store(Connection);
 impl Store {
     pub fn open(path: impl AsRef<std::path::Path>) -> rusqlite::Result<Self> {
@@ -242,6 +244,7 @@ impl Store {
             CREATE TABLE IF NOT EXISTS calendar_handoffs (site_id TEXT PRIMARY KEY REFERENCES sites(id) ON DELETE CASCADE,user_id INTEGER NOT NULL,opened_at INTEGER NOT NULL,provider TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS draft_uploads (id TEXT PRIMARY KEY,site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,user_id INTEGER NOT NULL,course_id INTEGER NOT NULL,assignment_id INTEGER NOT NULL,module_id INTEGER NOT NULL,filename TEXT NOT NULL,bytes INTEGER NOT NULL,sha256 TEXT NOT NULL,state TEXT NOT NULL,created_at INTEGER NOT NULL,draft_id INTEGER);
             CREATE TABLE IF NOT EXISTS download_details (download_id TEXT PRIMARY KEY REFERENCES downloads(id) ON DELETE CASCADE,bytes INTEGER NOT NULL,source_page TEXT NOT NULL,metadata_applied INTEGER);
+            CREATE TABLE IF NOT EXISTS course_opens (site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE, course_id INTEGER NOT NULL, opened_at INTEGER NOT NULL, PRIMARY KEY(site_id,course_id));
             PRAGMA user_version=18; COMMIT;",
         )?;
         connection.execute_batch(&format!(
@@ -457,6 +460,7 @@ impl Store {
         tx.execute("UPDATE course_sync SET interval=0,state='paused',generation=generation+1,error='This course is no longer in your list. Refresh your courses.' WHERE site_id=?1 AND course_id NOT IN (SELECT course_id FROM courses WHERE site_id=?1)", [site_id])?;
         tx.execute("DELETE FROM activities WHERE site_id=?1 AND course_id NOT IN (SELECT course_id FROM courses WHERE site_id=?1)", [site_id])?;
         tx.execute("DELETE FROM course_pins WHERE site_id=?1 AND course_id NOT IN (SELECT course_id FROM courses WHERE site_id=?1)", [site_id])?;
+        tx.execute("DELETE FROM course_opens WHERE site_id=?1 AND course_id NOT IN (SELECT course_id FROM courses WHERE site_id=?1)", [site_id])?;
         tx.execute("INSERT INTO sync_state VALUES (?1,'courses',?2) ON CONFLICT(site_id,kind) DO UPDATE SET refreshed_at=excluded.refreshed_at", params![site_id, now])?;
         tx.commit()
     }
@@ -573,6 +577,33 @@ impl Store {
             .courses()?
             .into_iter()
             .find(|c| c.site_id == site_id && c.id == ids[0]))
+    }
+    /// Remembers that a cached course was opened, keeping the newest `RECENT_COURSES` per
+    /// organisation. Unknown courses are ignored. Local only, like pins.
+    pub fn record_course_open(
+        &self,
+        site_id: &str,
+        course_id: i64,
+        now: i64,
+    ) -> rusqlite::Result<()> {
+        let tx = self.0.unchecked_transaction()?;
+        tx.execute("INSERT INTO course_opens SELECT site_id,course_id,?3 FROM courses WHERE site_id=?1 AND course_id=?2 ON CONFLICT(site_id,course_id) DO UPDATE SET opened_at=excluded.opened_at", params![site_id, course_id, now])?;
+        tx.execute("DELETE FROM course_opens WHERE site_id=?1 AND course_id NOT IN (SELECT course_id FROM course_opens WHERE site_id=?1 ORDER BY opened_at DESC, course_id DESC LIMIT ?2)", params![site_id, RECENT_COURSES])?;
+        tx.commit()
+    }
+    /// Recently opened cached courses, newest first, across organisations.
+    pub fn recent_courses(&self, limit: usize) -> rusqlite::Result<Vec<Course>> {
+        let mut stmt = self.0.prepare_cached("SELECT c.site_id,c.course_id,c.name,c.short_name,p.course_id IS NOT NULL FROM course_opens o JOIN courses c ON c.site_id=o.site_id AND c.course_id=o.course_id LEFT JOIN course_pins p ON p.site_id=c.site_id AND p.course_id=c.course_id ORDER BY o.opened_at DESC, c.course_id DESC LIMIT ?1")?;
+        let items = stmt.query_map([limit as i64], |r| {
+            Ok(Course {
+                site_id: r.get(0)?,
+                id: r.get(1)?,
+                name: r.get(2)?,
+                short_name: r.get(3)?,
+                pinned: r.get(4)?,
+            })
+        })?;
+        items.collect()
     }
     /// Pins are local only; they never change Moodle favourites. Unknown courses are refused.
     pub fn set_course_pin(
@@ -875,6 +906,7 @@ impl Store {
             "reminder_ledger",
             "reminder_picks",
             "course_pins",
+            "course_opens",
             "events",
             "sync_state",
             "autologin_state",
@@ -1423,6 +1455,47 @@ mod library_tests {
             .query_row("SELECT COUNT(*) FROM course_pins", [], |r| r.get(0))
             .unwrap();
         assert_eq!(pins, 0);
+    }
+    #[test]
+    fn recent_courses_are_bounded_newest_first_and_account_bound() {
+        let (store, mut site) = store();
+        let courses: Vec<_> = (1..=12).map(|i| course(i, "Course")).collect();
+        store.save_courses("site", 1, &courses, 1).unwrap();
+        for id in 1..=12 {
+            store.record_course_open("site", id, 100 + id).unwrap();
+        }
+        // Reopening moves a course to the front; unknown courses are ignored.
+        store.record_course_open("site", 5, 500).unwrap();
+        store.record_course_open("site", 99, 600).unwrap();
+        let recent = store.recent_courses(20).unwrap();
+        assert_eq!(recent.len(), RECENT_COURSES as usize);
+        assert_eq!(
+            recent.iter().take(3).map(|c| c.id).collect::<Vec<_>>(),
+            vec![5, 12, 11]
+        );
+        assert_eq!(store.recent_courses(2).unwrap().len(), 2);
+        // A course dropped from the list leaves the recents.
+        store
+            .save_courses("site", 1, &[course(5, "Course")], 2)
+            .unwrap();
+        assert_eq!(
+            store
+                .recent_courses(20)
+                .unwrap()
+                .iter()
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+            vec![5]
+        );
+        // Another Moodle user on the same organisation starts with none.
+        site.user_id = 2;
+        store.update(&site).unwrap();
+        assert!(store.recent_courses(20).unwrap().is_empty());
+        let rows: i64 = store
+            .0
+            .query_row("SELECT COUNT(*) FROM course_opens", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(rows, 0);
     }
     #[test]
     fn agenda_reconciles_changes_and_is_removed_with_the_account() {

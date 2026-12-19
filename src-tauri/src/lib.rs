@@ -6,6 +6,8 @@ mod calendar_subscription;
 mod commands;
 mod course_sync;
 mod desktop;
+mod diagnostics;
+mod dock_menu;
 mod documents;
 #[cfg(target_os = "macos")]
 mod download_control;
@@ -19,6 +21,7 @@ mod menus;
 mod native_overlay;
 #[cfg(target_os = "macos")]
 mod native_preview;
+mod notification_permission;
 mod notifications;
 mod offline;
 #[cfg(target_os = "macos")]
@@ -26,6 +29,7 @@ mod pdf_save;
 mod reminders;
 mod session_restore;
 mod shortcut;
+mod store_lock;
 mod timetable;
 #[cfg(target_os = "macos")]
 mod timetable_calendar;
@@ -46,7 +50,7 @@ use tauri::{Emitter, Manager};
 pub const OPEN_PENDING: std::time::Duration = std::time::Duration::from_secs(15);
 
 pub struct AppState {
-    store: Mutex<md_store::Store>,
+    store: store_lock::TimedMutex<md_store::Store>,
     offline_job: tauri::async_runtime::Mutex<()>,
     workers: Mutex<notifications::Workers>,
     downloads: Mutex<downloads::Transfers>,
@@ -133,7 +137,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             app.manage(AppState {
-                store: Mutex::new(md_store::Store::open(store_path(&dir)?)?),
+                store: store_lock::TimedMutex::new(md_store::Store::open(store_path(&dir)?)?),
                 offline_job: tauri::async_runtime::Mutex::new(()),
                 workers: Mutex::new(Default::default()),
                 downloads: Mutex::new(Default::default()),
@@ -175,11 +179,14 @@ pub fn run() {
             window_state::install(app.handle());
             windows::create_shell(app.handle())?;
             menus::install(app.handle())?;
+            diagnostics::install(app.handle());
             tray::install(app.handle())?;
+            dock_menu::install(app.handle());
             desktop::restore(app.handle());
             #[cfg(target_os = "macos")]
             download_control::install(app.handle());
             notifications::install_click_handler(app.handle())?;
+            notification_permission::check(app.handle());
             // A shortcut that cannot be registered must never stop the app from starting.
             shortcut::restore(app.handle());
             reminders::install(app.handle());
@@ -241,6 +248,10 @@ pub fn run() {
                     // Inactive windows dim selection and toolbar text, as AppKit does.
                     tauri::WindowEvent::Focused(focused) => {
                         let _ = window.emit_to("shell", "window://focused", *focused);
+                        // Back from System Settings: the notification permission may have changed.
+                        if *focused {
+                            notification_permission::check(window.app_handle());
+                        }
                     }
                     tauri::WindowEvent::ThemeChanged(theme) => {
                         let _ = window.set_background_color(Some(windows::backing(*theme)));
@@ -352,6 +363,8 @@ pub fn run() {
             commands::download_copy_path,
             commands::inbox_list,
             commands::inbox_mark_read,
+            commands::notification_permission,
+            commands::notification_settings_open,
             commands::site_open_page,
             commands::courses_list,
             commands::activities_list,
@@ -396,6 +409,16 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 window_state::save(app);
                 shortcut::release(app);
+                #[cfg(debug_assertions)]
+                {
+                    let summary = app.state::<AppState>().store.summary();
+                    eprintln!(
+                        "[store lock] at exit: {} contended waits, {} slow, longest {} ms",
+                        summary.contended,
+                        summary.slow,
+                        summary.max_micros / 1000
+                    );
+                }
             }
             #[cfg(target_os = "macos")]
             match event {

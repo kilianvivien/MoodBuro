@@ -116,7 +116,19 @@ pub async fn open_page(
         return crate::commands::restore_site_at(app, id, Some(target)).await;
     }
     let target = md_moodle::page_url(&base, page(name, value)?).map_err(|e| e.to_string())?;
-    crate::commands::restore_site_at(app, id, Some(target)).await
+    crate::commands::restore_site_at(app, id, Some(target)).await?;
+    if let ("course", Some(course)) = (name, value) {
+        // Feeds the Dock menu's recent courses; a failure only loses that entry.
+        let recorded = app.state::<AppState>().store.lock().is_ok_and(|store| {
+            store
+                .record_course_open(id, course, crate::timetable::upcoming::now_seconds())
+                .is_ok()
+        });
+        if recorded {
+            crate::tray::refresh_menus(app);
+        }
+    }
+    Ok(())
 }
 
 fn activity_url(base: &url::Url, module: &str, id: i64) -> Result<url::Url, String> {
@@ -277,7 +289,9 @@ pub async fn refresh_courses(app: &AppHandle, id: &str) -> Result<(), String> {
         .lock()
         .map_err(|_| "Site storage unavailable.")?
         .save_courses(id, site.user_id, &items, now())
-        .map_err(|_| "Could not save the course list.".into())
+        .map_err(|_| "Could not save the course list.")?;
+    crate::tray::refresh_menus(app);
+    Ok(())
 }
 pub fn pin(app: &AppHandle, id: &str, course: i64, pinned: bool) -> Result<(), String> {
     app.state::<AppState>()
@@ -285,7 +299,10 @@ pub fn pin(app: &AppHandle, id: &str, course: i64, pinned: bool) -> Result<(), S
         .lock()
         .map_err(|_| "Site storage unavailable.")?
         .set_course_pin(id, course, pinned)
-        .map_err(|_| "Could not update this pin.".into())
+        .map_err(|_| "Could not update this pin.")?;
+    // The Dock menu lists pinned courses.
+    crate::tray::refresh_menus(app);
+    Ok(())
 }
 
 pub fn agenda(app: &AppHandle) -> Result<Listing<md_store::Event>, String> {

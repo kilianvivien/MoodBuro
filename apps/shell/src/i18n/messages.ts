@@ -60,6 +60,9 @@ const en = {
     openMessages: "Open Messages",
     footnote:
       "MoodBuro keeps the latest 100 notification subjects per organisation on this Mac. Opening one shows that organisation’s notifications page in Moodle.",
+    notificationsOff:
+      "Notifications from MoodBuro are turned off in System Settings, so new Moodle notifications and reminders won’t appear on screen. Moodle notifications are still listed here in MoodBuro.",
+    openSystemSettings: "Open System Settings",
   },
   sync: {
     off: "Off",
@@ -1094,6 +1097,9 @@ const fr: Messages = {
     openMessages: "Ouvrir les messages",
     footnote:
       "MoodBuro conserve sur ce Mac les objets des 100 dernières notifications de chaque organisation. En ouvrir une affiche la page des notifications de cette organisation dans Moodle.",
+    notificationsOff:
+      "Les notifications de MoodBuro sont désactivées dans Réglages Système\u00a0: les nouvelles notifications Moodle et les rappels ne s’affichent pas à l’écran. Les notifications Moodle restent listées ici, dans MoodBuro.",
+    openSystemSettings: "Ouvrir Réglages Système",
   },
   sync: {
     off: "Désactivée",

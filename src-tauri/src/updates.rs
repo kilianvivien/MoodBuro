@@ -137,6 +137,10 @@ pub async fn check(app: &AppHandle) -> Result<CheckOutcome, String> {
                 .is_some_and(|u| !trusted_download(&u.download_url))
             {
                 phase(app, "checkFailed");
+                crate::diagnostics::record(
+                    crate::diagnostics::Category::Updates,
+                    "check refused: untrusted download address",
+                );
                 return Err("Could not check for updates.".into());
             }
             let mut pending = state.pending.lock().await;
@@ -157,6 +161,7 @@ pub async fn check(app: &AppHandle) -> Result<CheckOutcome, String> {
         }
         Err(_) => {
             phase(app, "checkFailed");
+            crate::diagnostics::record(crate::diagnostics::Category::Updates, "check failed");
             Err("Could not check for updates.".into())
         }
     }

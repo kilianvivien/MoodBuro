@@ -126,7 +126,7 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
     tauri::async_runtime::spawn(refresh_at_timetable_boundaries(app.clone()));
     Ok(())
 }
-fn compact(value: &str, max: usize) -> String {
+pub(crate) fn compact(value: &str, max: usize) -> String {
     let value: String = value.chars().filter(|c| !c.is_control()).collect();
     if value.chars().count() <= max {
         value
@@ -153,6 +153,10 @@ fn count_all(statuses: &[Status]) -> u64 {
         .iter()
         .fold(0_u64, |n, s| n.saturating_add(s.unread))
 }
+/// Rebuilds the menu-bar and Dock menus with the current notification statuses.
+pub fn refresh_menus(app: &AppHandle) {
+    let _ = refresh(app, &crate::notifications::statuses(app));
+}
 pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
     let Some(tray) = app.tray_by_id("unread") else {
         return Ok(());
@@ -172,6 +176,8 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
     let now = now_seconds();
     let mut next = None;
     let mut timetable_items = Vec::new();
+    let mut dock_sessions = Vec::new();
+    let mut site_labels = std::collections::HashMap::new();
     for site in sites {
         let status = statuses.iter().find(|s| s.site_id == site.id);
         let count = status.map_or(0, |s| s.unread);
@@ -190,11 +196,13 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
             .ok()
             .flatten();
         let name = compact(short.as_deref().unwrap_or(&site.name), 32);
+        site_labels.insert(site.id.clone(), name.clone());
         if let Some(timetable) = crate::timetable::upcoming::tray_next(app, &site, now) {
             let boundary = timetable.next_refresh;
             next = Some(next.map_or(boundary, |earliest: i64| earliest.min(boundary)));
             if let Some((id, label)) = timetable.item {
-                timetable_items.push(MenuItemBuilder::with_id(id, label).build(app)?);
+                timetable_items.push(MenuItemBuilder::with_id(&id, &label).build(app)?);
+                dock_sessions.push((id, label));
             }
         }
         let unread = latest_unread(&notifications, &site.id);
@@ -314,6 +322,22 @@ pub fn refresh(app: &AppHandle, statuses: &[Status]) -> tauri::Result<()> {
     } else {
         Some(count.to_string())
     })?;
+    let (courses, recent) = {
+        let state = app.state::<crate::AppState>();
+        let store = state.store.lock().expect("store");
+        (
+            store.courses().unwrap_or_default(),
+            store.recent_courses(10).unwrap_or_default(),
+        )
+    };
+    let several = site_labels.len() > 1;
+    crate::dock_menu::set(crate::dock_menu::entries(
+        fr,
+        &dock_sessions,
+        &courses,
+        &recent,
+        |site| several.then(|| site_labels.get(site).cloned()).flatten(),
+    ));
     let schedule = app.state::<TimetableSchedule>();
     if let Ok(mut current) = schedule.next.lock() {
         if *current != next {

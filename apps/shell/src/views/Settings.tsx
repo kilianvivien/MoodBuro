@@ -41,6 +41,7 @@ export type Notice =
   | { tone: "error"; error: string; context: ErrorContext };
 
 import { settingsSections, type SettingsSection } from "./settingsSections";
+import { NotificationsOff } from "../components/NotificationsOff";
 export { settingsSections, type SettingsSection };
 const categoryIcons: Record<SettingsSection, typeof SlidersHorizontal> = {
   general: SlidersHorizontal,
@@ -616,7 +617,10 @@ export function Settings({
           </details>
         </section>
       </div>
-      <div {...panel("notifications")}>{reminders}</div>
+      <div {...panel("notifications")}>
+        <NotificationsOff />
+        {reminders}
+      </div>
       <div {...panel("assistant")}>{assistant}</div>
       {timetable && <div {...panel("inspcal")}>{timetable}</div>}
       <div {...panel("organisations")}>

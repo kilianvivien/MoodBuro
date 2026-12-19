@@ -4,6 +4,18 @@ import { message, type Listing, type Site } from "../ipc";
 /** Cached metadata older than this is refreshed when its view opens. */
 export const STALE_SECONDS = 10 * 60;
 
+/** Organisations never refreshed, or refreshed longer than `STALE_SECONDS` ago. */
+export function staleSites(
+  ids: readonly string[],
+  refreshed: Listing<unknown>["refreshed"],
+  now: number,
+): string[] {
+  return ids.filter((id) => {
+    const at = refreshed.find((r) => r.siteId === id)?.refreshedAt;
+    return at === undefined || now - at > STALE_SECONDS;
+  });
+}
+
 /**
  * A cached, account-bound list (courses, agenda) with a refresh per organisation.
  * The cache shows at once; stale or missing organisations refresh in the background.
@@ -19,19 +31,24 @@ export function useListing<T>(
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [loadError, setLoadError] = useState<string | null>(null);
   const alive = useRef(true);
-  const started = useRef(false);
+  /** The organisation set whose first load succeeded, or is in progress. */
+  const initialized = useRef<string | null>(null);
+  /** Only the newest load may replace the list, whatever order answers arrive in. */
+  const generation = useRef(0);
   const ids = sites.map((site) => site.id).join("\n");
 
   const reload = useCallback(async () => {
+    const request = ++generation.current;
+    const current = () => alive.current && request === generation.current;
     try {
       const next = await load();
-      if (alive.current) {
+      if (current()) {
         setListing(next);
         setLoadError(null);
       }
       return next;
     } catch (cause) {
-      if (alive.current) setLoadError(message(cause));
+      if (current()) setLoadError(message(cause));
       return null;
     }
   }, [load]);
@@ -74,19 +91,22 @@ export function useListing<T>(
     };
   }, []);
 
+  // Runs once per organisation set: an added organisation gets its first refresh, and
+  // a failed first load is tried again when the set changes or the user refreshes.
   useEffect(() => {
-    if (started.current) return;
-    started.current = true;
+    if (initialized.current === ids) return;
+    initialized.current = ids;
     void reload().then((loaded) => {
-      if (!loaded || !alive.current) return;
-      const now = Math.floor(Date.now() / 1000);
-      const stale = ids
-        .split("\n")
-        .filter(Boolean)
-        .filter((id) => {
-          const at = loaded.refreshed.find((r) => r.siteId === id)?.refreshedAt;
-          return at === undefined || now - at > STALE_SECONDS;
-        });
+      if (!alive.current || initialized.current !== ids) return;
+      if (!loaded) {
+        initialized.current = null;
+        return;
+      }
+      const stale = staleSites(
+        ids.split("\n").filter(Boolean),
+        loaded.refreshed,
+        Math.floor(Date.now() / 1000),
+      );
       if (stale.length > 0) void refresh(stale);
     });
   }, [ids, refresh, reload]);

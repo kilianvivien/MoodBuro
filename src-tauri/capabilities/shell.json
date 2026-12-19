@@ -98,6 +98,8 @@
     "allow-download-copy-path",
     "allow-inbox-list",
     "allow-inbox-mark-read",
+    "allow-notification-permission",
+    "allow-notification-settings-open",
     "allow-site-open-page",
     "allow-courses-list",
     "allow-activities-list",

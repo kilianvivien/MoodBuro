@@ -424,6 +424,8 @@ export interface ReminderPick {
   due: number;
   name: string;
 }
+/** `unknown` covers a development build, a Mac that never asked, and other systems. */
+export type NotificationPermission = "on" | "off" | "unknown";
 export const ASSISTANT_WIDTH = { min: 280, max: 520, initial: 340 } as const;
 
 export const desktop = isTauri();
@@ -1369,6 +1371,21 @@ export const ipc = {
       : Promise.resolve(
           demo ? demoData.inbox.map((item) => ({ ...item })) : [],
         ),
+  /** Whether macOS lets MoodBuro show notifications; changes arrive as
+   * `notifications://permission`. The preview shows "off" with `?demo&notifications-off`. */
+  notificationPermission: () =>
+    desktop
+      ? invoke<NotificationPermission>("notification_permission")
+      : Promise.resolve<NotificationPermission>(
+          demo &&
+            new URLSearchParams(globalThis.location?.search ?? "").has(
+              "notifications-off",
+            )
+            ? "off"
+            : "unknown",
+        ),
+  openNotificationSettings: () =>
+    desktop ? invoke<void>("notification_settings_open") : desktopFeature(),
   /** Marks one notification read, or every notification of the site when `id` is null. */
   markRead: async (siteId: string, id: number | null) => {
     if (desktop) return invoke<void>("inbox_mark_read", { siteId, id });

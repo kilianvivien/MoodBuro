@@ -26,6 +26,7 @@ import {
   SiteSelect,
   Skeleton,
 } from "../components/ui";
+import { NotificationsOff } from "../components/NotificationsOff";
 
 export type InboxFilter = "all" | "unread";
 const key = (item: Pick<InboxItem, "siteId" | "id">) =>
@@ -296,6 +297,7 @@ export function Inbox({
           {t.inbox.markAll}
         </button>
       </PageHeader>
+      <NotificationsOff />
       {error && (
         <p className="section-message error" role="alert">
           <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />

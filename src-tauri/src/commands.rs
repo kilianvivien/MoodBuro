@@ -181,6 +181,22 @@ pub fn inbox_list(
     shell(&webview)?;
     crate::library::inbox(&app)
 }
+/// The last known notification permission; asks macOS again, and a change arrives as
+/// `notifications://permission`.
+#[tauri::command]
+pub fn notification_permission(
+    webview: tauri::Webview,
+    app: AppHandle,
+) -> Result<crate::notification_permission::Permission, String> {
+    shell(&webview)?;
+    crate::notification_permission::check(&app);
+    Ok(crate::notification_permission::current())
+}
+#[tauri::command]
+pub fn notification_settings_open(webview: tauri::Webview, app: AppHandle) -> Result<(), String> {
+    shell(&webview)?;
+    crate::notification_permission::open_settings(&app)
+}
 #[tauri::command]
 pub async fn inbox_mark_read(
     webview: tauri::Webview,

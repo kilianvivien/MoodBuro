@@ -72,6 +72,8 @@ fn main() {
             "download_copy_path",
             "inbox_list",
             "inbox_mark_read",
+            "notification_permission",
+            "notification_settings_open",
             "site_open_page",
             "courses_list",
             "activities_list",

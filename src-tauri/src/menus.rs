@@ -212,9 +212,17 @@ pub fn rebuild(app: &AppHandle, language: md_store::Language) -> tauri::Result<(
         .minimize_with_text(text("Minimize", "Réduire"))
         .maximize_with_text(text("Zoom", "Agrandir"))
         .build()?;
+    let export_diagnostics = MenuItemBuilder::with_id(
+        "export-diagnostics",
+        text("Export Diagnostics…", "Exporter les diagnostics…"),
+    )
+    .build(app)?;
+    let help = SubmenuBuilder::new(app, text("Help", "Aide"))
+        .item(&export_diagnostics)
+        .build()?;
     app.set_menu(
         MenuBuilder::new(app)
-            .items(&[&app_menu, &file, &edit, &view, &go, &window])
+            .items(&[&app_menu, &file, &edit, &view, &go, &window, &help])
             .build()?,
     )?;
     Ok(())
@@ -239,6 +247,8 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             if let Err(error) = crate::timetable::upcoming::show_next(app) {
                 let _ = app.emit_to("shell", "shell://error", error);
             }
+        } else if id == "export-diagnostics" {
+            crate::diagnostics::export(app);
         } else if id == "check-for-updates" {
             crate::updates::check_from_menu(app);
         } else if id == "ctx:check" {
