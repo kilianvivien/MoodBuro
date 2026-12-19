@@ -21,6 +21,13 @@ Le DMG universel contient les versions **Apple Silicon et Intel**, avec macOS 12
 
 MoodBuro utilise une **signature ad hoc et n’est pas notarié**. macOS peut demander d’autoriser sa première ouverture dans Réglages Système → Confidentialité et sécurité. Depuis la version 0.2.0, recherchez la mise à jour dans Réglages → Général. Pour une première installation ou depuis une version antérieure, installez le DMG manuellement.
 
+## Nouveautés de la version 0.6.0
+
+- Suivez vos téléchargements dans la barre d’outils et les fenêtres Moodle, relancez un transfert annulé et récupérez les fichiers enregistrés avant une interruption.
+- Ouvrez vos cours depuis le Dock, retrouvez les titres en cache avec Spotlight et préparez un brouillon depuis le menu Services du Finder.
+- Activez l’archivage facultatif dans Réglages → Fichiers. Au retrait d’une organisation, vous pouvez archiver séparément les téléchargements et les copies hors ligne et exporter l’historique.
+- Ouvrez les notifications ou marquez-les comme lues depuis macOS. Le menu Aide permet d’exporter un rapport de diagnostic expurgé.
+
 ## Correctifs de la version 0.5.3
 
 - La recherche Web de l’Assistant IA fonctionne désormais avec Mistral 5 Flash et Mistral 5 Nano. Ces modèles ne peuvent pas chercher sur le Web eux-mêmes : MoodBuro effectue alors la recherche avec Mistral Small. Comme auparavant, seule la requête de recherche est envoyée.
