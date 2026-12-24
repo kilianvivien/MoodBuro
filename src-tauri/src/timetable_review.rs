@@ -157,7 +157,8 @@ pub struct WeekView {
     sessions: Vec<SessionView>,
     questions: Value,
     pending: usize,
-    warnings: Vec<Value>,
+    /// What the engine could not place in the week.
+    notes: Vec<Value>,
     diff: Option<md_store::WeekDiff>,
     options: Options,
     choices: Choices,
@@ -295,7 +296,7 @@ fn draft_view(
             .collect(),
         pending: pending(&questions, &draft.choices),
         questions,
-        warnings: request::warnings(&draft.answer),
+        notes: request::reading_notes(selected),
         diff,
         options: draft.options.clone(),
         choices: draft.choices.clone(),
@@ -697,7 +698,9 @@ pub fn week_view(app: &AppHandle, site: &str, user: i64, key: &str) -> Result<We
             })
             .collect(),
         questions: Value::Null,
-        warnings: Vec::new(),
+        notes: serde_json::from_str(&week.selected_json)
+            .map(|selected| request::reading_notes(&selected))
+            .unwrap_or_default(),
         diff: None,
         options,
         choices,

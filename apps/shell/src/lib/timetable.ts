@@ -18,6 +18,23 @@ export interface TimetableChoices {
   times: Record<string, { start: string; end: string }>;
   sport: Record<string, "keep" | "exclude">;
 }
+/** What the reader was unsure of in a session it kept. */
+export interface SessionDoubt {
+  /** Unreadable date: the session sits on its likeliest day. */
+  day: boolean;
+  /** Unreadable hours: the start, the end or both are missing. */
+  hours: boolean;
+  /** An audience wording the reader does not know, as printed. */
+  label: string | null;
+  /** The session's row as the PDF prints it. */
+  printedRow: string | null;
+}
+/** Something in the PDF the reader could not place in the week. */
+export interface ReadingNote {
+  code: "UNREAD_TEXT" | "PAGE_NOT_READ" | "UNKNOWN_COLUMN";
+  page: number | null;
+  quote: string | null;
+}
 export interface Session {
   uid: string;
   title: string;
@@ -42,6 +59,8 @@ export interface Session {
   links: string[];
   cancelled: boolean;
   reminderOn?: boolean;
+  /** Set when the PDF could not be read for certain. */
+  doubt?: SessionDoubt | null;
 }
 export interface QuestionSession {
   uid: string;
@@ -93,11 +112,7 @@ export interface WeekView {
   sessions: Session[];
   questions: Questions | null;
   pending: number;
-  warnings: {
-    code: string | null;
-    message: string | null;
-    uid: string | null;
-  }[];
+  notes: ReadingNote[];
   diff: WeekDiff | null;
   options: TimetableOptions;
   choices: TimetableChoices;
@@ -325,7 +340,37 @@ const demoAll = (): Session[] => [
     locationNote: "Selon le groupe",
     cohortLabel: "Groupe A / Groupe B",
   }),
+  // Hours, then a day and a group name, the reader could not make out.
+  demoSession("demo-16", 1, null, null, "Conférence à l’horaire illisible", {
+    tentative: true,
+    doubt: {
+      day: false,
+      hours: true,
+      label: null,
+      printedRow: "9hOO · 1Oh30 · Conférence à l’horaire illisible · Salle B",
+    },
+  }),
+  demoSession("demo-17", 2, "09:00", "11:00", "Séminaire sans date", {
+    tentative: true,
+    doubt: {
+      day: true,
+      hours: false,
+      label: "Équipe exemple",
+      printedRow:
+        "à préciser · 09h00 · 11h00 · Séminaire sans date · Équipe exemple",
+    },
+  }),
 ];
+const demoTimeQuestion = (session: Session): QuestionSession => ({
+  uid: session.uid,
+  title: session.title,
+  date: session.date,
+  start: session.start,
+  end: session.end,
+  location: session.location,
+  cohortLabel: session.cohortLabel,
+  module: session.module,
+});
 const demoGroupOptions = [
   { label: "Groupe A", location: "C201", start: "14:00", end: "17:00" },
   { label: "Groupe B", location: "C202", start: "14:00", end: "17:00" },
@@ -370,7 +415,9 @@ const demoQuestions = (): Questions => ({
     },
   ],
   halfPromotion: [],
-  times: [],
+  times: demoAll()
+    .filter((s) => s.doubt?.hours)
+    .map(demoTimeQuestion),
   sport: [],
   lv1: [],
   lv1Rooms: [],
@@ -391,13 +438,17 @@ function demoApply(choices: TimetableChoices): Session[] {
         };
       if (s.uid === "demo-6" && choices.groups[s.uid] === "")
         return { ...s, tentative: false };
+      const time = choices.times[s.uid];
+      if (time)
+        return { ...s, ...time, allDay: false, tentative: false, doubt: null };
       return s;
     });
 }
 function demoPending(choices: TimetableChoices) {
-  return ["demo-3", "demo-15", "demo-6"].filter(
-    (uid) => !(uid in choices.groups),
-  ).length;
+  return (
+    ["demo-3", "demo-15", "demo-6"].filter((uid) => !(uid in choices.groups))
+      .length + ("demo-16" in choices.times ? 0 : 1)
+  );
 }
 const demoKey = () => `v1|${iso(monday())}`;
 let demoSaved: WeekView | null = null;
@@ -427,7 +478,14 @@ function demoView(
     sessions: demoApply(choices),
     questions: mode === "saved" ? null : demoQuestions(),
     pending: demoPending(choices),
-    warnings: [],
+    notes: [
+      {
+        code: "UNREAD_TEXT",
+        page: 1,
+        quote: "14h3O · Conférence exemple · Salle C103",
+      },
+      { code: "PAGE_NOT_READ", page: 2, quote: null },
+    ],
     diff: null,
     options,
     choices,

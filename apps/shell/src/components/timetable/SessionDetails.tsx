@@ -1,5 +1,5 @@
-import { ExternalLink, X } from "lucide-react";
-import type { Ref } from "react";
+import { CircleAlert, ExternalLink, X } from "lucide-react";
+import { useState, type Ref } from "react";
 import { useI18n } from "../../i18n/context";
 import type {
   QuestionSession,
@@ -8,7 +8,7 @@ import type {
   TimetableChoices,
 } from "../../lib/timetable";
 import { PopupButton, Segmented } from "../ui";
-import { mondayOf } from "./WeekCalendar";
+import { mondayOf, sessionHours } from "./WeekCalendar";
 
 /** Which review questions concern a session. */
 export function questionsFor(questions: Questions | null, uid: string) {
@@ -136,7 +136,8 @@ export function SessionDetails({
         timeZone: "UTC",
       }).format(new Date(`${date}T00:00:00Z`))
     : "";
-  const when = [day, start ? `${start}–${end ?? ""}` : t.timetable.allDay]
+  const doubt = session?.doubt;
+  const when = [day, sessionHours({ start, end, doubt }, t)]
     .filter(Boolean)
     .join(", ");
   const set = (change: Partial<TimetableChoices>) =>
@@ -174,6 +175,28 @@ export function SessionDetails({
       </header>
       {!session && <p className="session-excluded">{s.excluded}</p>}
       {session?.tentative && <p className="tag">{t.timetable.tentative}</p>}
+      {doubt && (
+        <div className="session-doubt" role="note">
+          <p className="session-doubt-title">
+            <CircleAlert size={14} strokeWidth={2} aria-hidden="true" />
+            {t.timetable.doubt.title}
+          </p>
+          {doubt.hours && (
+            <p>
+              {editable && asked.time
+                ? t.timetable.doubt.hoursFill
+                : t.timetable.doubt.hours}
+            </p>
+          )}
+          {doubt.day && <p>{t.timetable.doubt.day}</p>}
+          {doubt.label && <p>{t.timetable.doubt.label(doubt.label)}</p>}
+          {doubt.printedRow && (
+            <p className="session-doubt-row">
+              {t.timetable.doubt.printed(doubt.printedRow)}
+            </p>
+          )}
+        </div>
+      )}
       <dl className="session-fields">
         {row(s.when, when)}
         {row(
@@ -364,32 +387,60 @@ export function SessionDetails({
         />
       )}
       {editable && asked.time && (
-        <fieldset className="session-time" disabled={busy}>
-          <legend>{s.when}</legend>
-          {(["start", "end"] as const).map((edge) => (
-            <span key={edge} className="text-field compact">
-              <input
-                type="time"
-                aria-label={`${s.when} ${edge}`}
-                value={
-                  choices.times[uid]?.[edge] ??
-                  (edge === "start" ? start : end) ??
-                  ""
-                }
-                onChange={(e) => {
-                  const current = choices.times[uid] ?? {
-                    start: start ?? "",
-                    end: end ?? "",
-                  };
-                  const next = { ...current, [edge]: e.target.value };
-                  if (next.start && next.end && next.start < next.end)
-                    set({ times: { ...choices.times, [uid]: next } });
-                }}
-              />
-            </span>
-          ))}
-        </fieldset>
+        <TimeFields
+          key={uid}
+          start={choices.times[uid]?.start ?? start ?? ""}
+          end={choices.times[uid]?.end ?? end ?? ""}
+          busy={busy}
+          onChange={(time) => set({ times: { ...choices.times, [uid]: time } })}
+        />
       )}
     </aside>
+  );
+}
+
+/** Start and end of a session. An unread one starts empty, so what is typed is
+ *  kept here until both make a valid time. */
+function TimeFields({
+  start,
+  end,
+  busy,
+  onChange,
+}: {
+  start: string;
+  end: string;
+  busy: boolean;
+  onChange: (time: { start: string; end: string }) => void;
+}) {
+  const { t } = useI18n();
+  const s = t.timetable.session;
+  const [time, setTime] = useState({ start, end });
+  const reversed = Boolean(time.start && time.end && time.start >= time.end);
+  return (
+    <fieldset className="session-time" disabled={busy}>
+      <legend>{s.when}</legend>
+      {(["start", "end"] as const).map((edge) => (
+        <span key={edge} className="text-field compact">
+          <input
+            type="time"
+            aria-label={edge === "start" ? s.startTime : s.endTime}
+            aria-invalid={reversed || undefined}
+            aria-describedby={reversed ? "session-time-message" : undefined}
+            value={time[edge]}
+            onChange={(e) => {
+              const next = { ...time, [edge]: e.target.value };
+              setTime(next);
+              if (next.start && next.end && next.start < next.end)
+                onChange(next);
+            }}
+          />
+        </span>
+      ))}
+      {reversed && (
+        <p id="session-time-message" className="section-footnote" role="status">
+          {s.timeOrder}
+        </p>
+      )}
+    </fieldset>
   );
 }

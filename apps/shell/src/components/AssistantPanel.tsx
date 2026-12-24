@@ -93,7 +93,9 @@ function SessionCard({
       : day(card.date);
   const hours =
     card.allDay || !card.start
-      ? t.timetable.allDay
+      ? card.allDay
+        ? t.timetable.allDay
+        : t.agenda.timeUnknown
       : card.end
         ? `${card.start}–${card.end}`
         : card.start;

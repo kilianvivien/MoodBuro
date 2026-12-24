@@ -154,16 +154,27 @@ struct Shown {
     notes: Vec<String>,
     date: String,
     last_date: String,
+    doubt: Option<Doubt>,
 }
 
-fn fill(
-    event: &EKEvent,
-    session: &md_store::StoredSession,
-    prefix: &str,
-    alarm: Option<i64>,
-) -> Option<()> {
-    let shown: Shown = serde_json::from_str(&session.payload).ok()?;
-    let details: Vec<String> = [
+/// A session the reader was unsure of (`md_inspcal::week::Doubt`).
+#[derive(serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct Doubt {
+    printed_row: Option<String>,
+}
+
+/// The event's notes. A doubtful session starts with the row to compare it
+/// with, in French like the calendar and the engine's own `.ics` files.
+fn details(shown: &Shown) -> Vec<String> {
+    [
+        shown
+            .doubt
+            .as_ref()
+            .map(|doubt| match doubt.printed_row.as_deref() {
+                Some(row) => format!("À vérifier dans le PDF : {row}"),
+                None => "À vérifier dans le PDF".to_owned(),
+            }),
         shown.cohort_label.clone(),
         (!shown.speakers.is_empty()).then(|| shown.speakers.join(", ")),
         shown.module.clone(),
@@ -173,7 +184,17 @@ fn fill(
     .flatten()
     .chain(shown.notes.iter().cloned())
     .filter(|line| !line.trim().is_empty())
-    .collect();
+    .collect()
+}
+
+fn fill(
+    event: &EKEvent,
+    session: &md_store::StoredSession,
+    prefix: &str,
+    alarm: Option<i64>,
+) -> Option<()> {
+    let shown: Shown = serde_json::from_str(&session.payload).ok()?;
+    let details = details(&shown);
     let timed = session.start_at.filter(|_| !session.all_day);
     unsafe {
         event.setTitle(Some(&ns(&format!("{prefix}{}", shown.title))));
