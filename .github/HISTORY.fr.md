@@ -1,6 +1,12 @@
-# Historique de MoodBuro · 0.3.0 – 0.6.0
+# Historique de MoodBuro · 0.3.0 – 0.6.1
 
 [Retour à la présentation](../README.md)
+
+## Correctifs de la version 0.6.1
+
+- Les emplois du temps utilisent le lecteur d’InspCal 3.0 : une date ou un horaire illisible n’empêche plus d’ouvrir toute la semaine, et les groupes aux noms nouveaux sont mieux reconnus.
+- Les séances incertaines portent la mention « À vérifier », avec la ligne imprimée dans le PDF. Un horaire illisible n’apparaît plus comme une journée entière et peut être complété.
+- Les lignes, pages et colonnes que MoodBuro n’a pas bien comprises sont listées sous la semaine.
 
 ## Nouveautés de la version 0.6.0
 
