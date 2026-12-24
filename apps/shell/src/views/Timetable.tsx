@@ -3,6 +3,7 @@ import {
   CalendarSync,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   ListChecks,
   LoaderCircle,
   Share,
@@ -499,6 +500,17 @@ export function Timetable({
     const after = uids.find((uid) => uid !== selected) ?? uids[0];
     if (after) setSelected(after);
   };
+  const doubtful = sessions.filter((s) => s.doubt).map((s) => s.uid);
+  const nextDoubt = () =>
+    setSelected(
+      doubtful[(doubtful.indexOf(selected ?? "") + 1) % doubtful.length],
+    );
+  const doubtButton = doubtful.length > 0 && (
+    <button className="button" onClick={nextDoubt}>
+      <CircleAlert size={13} strokeWidth={2} aria-hidden="true" />
+      {t.timetable.doubt.sessions(doubtful.length)}
+    </button>
+  );
   const halfWeeks = draft?.questions?.halfPromotion ?? [];
   const today = parisToday();
   const shownRange = week
@@ -730,6 +742,7 @@ export function Timetable({
                 </span>
               ) : null,
             )}
+            {doubtButton}
             {pending.size > 0 && (
               <button className="button" onClick={nextPending}>
                 <ListChecks size={13} strokeWidth={2} aria-hidden="true" />
@@ -757,6 +770,7 @@ export function Timetable({
               {week.filename}
             </span>
           </span>
+          {doubtButton}
           <button
             className="button"
             disabled={busy}
@@ -877,6 +891,35 @@ export function Timetable({
                       >
                         {t.common.details}
                       </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {week.notes.length > 0 && (
+              <section className="week-excluded">
+                <div>
+                  <h3 className="day-title">{t.timetable.doubt.notes}</h3>
+                  <p className="section-footnote">
+                    {t.timetable.doubt.notesHint}
+                  </p>
+                </div>
+                <ul className="group" role="list">
+                  {week.notes.map((note, i) => (
+                    <li key={i} className="list-row week-note">
+                      <span className="row-text">
+                        <span className="row-title">
+                          {[
+                            t.timetable.doubt.codes[note.code],
+                            note.page && t.timetable.doubt.page(note.page),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        {note.quote && (
+                          <span className="row-subtitle">{note.quote}</span>
+                        )}
+                      </span>
                     </li>
                   ))}
                 </ul>

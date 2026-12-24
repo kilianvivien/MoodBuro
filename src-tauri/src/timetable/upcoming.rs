@@ -32,6 +32,15 @@ pub(crate) struct SavedSession {
     pub remote: bool,
     start: Option<String>,
     end: Option<String>,
+    doubt: Option<SavedDoubt>,
+}
+
+/// What the timetable reader was unsure of (`md_inspcal::week::Doubt`).
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct SavedDoubt {
+    day: bool,
+    hours: bool,
 }
 
 /// Bounded, single-line text from a saved week.
@@ -60,6 +69,16 @@ impl SavedSession {
         }
     }
 
+    /// The PDF gives hours the reader could not make out.
+    pub fn hours_unread(&self) -> bool {
+        self.doubt.as_ref().is_some_and(|doubt| doubt.hours)
+    }
+
+    /// The PDF gives a day the reader could not make out.
+    pub fn day_unread(&self) -> bool {
+        self.doubt.as_ref().is_some_and(|doubt| doubt.day)
+    }
+
     pub fn card(&self, row: &md_store::StoredSession) -> SessionCard {
         SessionCard {
             date: row.date.clone(),
@@ -68,7 +87,8 @@ impl SavedSession {
             end: (!row.all_day).then(|| Self::text(&self.end, 5)).flatten(),
             location: Self::text(&self.location, 120)
                 .or_else(|| Self::text(&self.location_note, 120)),
-            all_day: row.all_day,
+            // Unread hours are unknown, not a whole day.
+            all_day: row.all_day && !self.hours_unread(),
             tentative: row.tentative,
             remote: self.remote,
         }

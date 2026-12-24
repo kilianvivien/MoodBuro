@@ -2841,6 +2841,9 @@ div.assistant-text {
 .week-review-controls > .button {
   margin-left: auto;
 }
+.week-review-controls > .button + .button {
+  margin-left: 0;
+}
 .week-picker {
   min-width: 12em;
   max-width: 18em;
@@ -3083,6 +3086,10 @@ div.assistant-text {
 .week-session[data-size="medium"] .week-session-title {
   -webkit-line-clamp: 2;
 }
+.week-session-doubt {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
 .week-session-meta {
   flex-shrink: 0;
   color: var(--label-2);
@@ -3142,6 +3149,35 @@ div.assistant-text {
   font-size: var(--text-small);
   color: var(--label-2);
 }
+.session-doubt {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-l);
+  background: var(--accent-tint);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+.session-doubt p {
+  margin: 0;
+}
+.session-doubt-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.session-doubt-title svg {
+  flex-shrink: 0;
+}
+.session-doubt-row {
+  color: var(--label-2);
+}
+.week-note .row-subtitle {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .session-fields {
   margin: 0;
   display: flex;
@@ -3183,6 +3219,7 @@ div.assistant-text {
 }
 .session-time {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   margin: 0;
   padding: 0;

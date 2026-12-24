@@ -310,6 +310,57 @@ mod native {
     }
 
     #[test]
+    fn doubtful_sessions_are_told_apart_and_hours_can_be_filled_in() {
+        use md_inspcal::request::{reading_notes, review_questions, Choices, Options, TimeChoice};
+        use md_inspcal::week::sessions;
+        let _serial = serial();
+        let options = Options::default();
+        let first = typed(
+            &options,
+            &Choices::default(),
+            None,
+            Some("Edt du 11.01.2027 au 15.01.2027 illisible.pdf"),
+        );
+        let projected = sessions(&first.selected, first.calendar.as_deref()).unwrap();
+        let named = |title: &str| projected.iter().find(|s| s.title == title).unwrap();
+        let hours = named("Conférence illisible");
+        let doubt = hours.doubt.as_ref().unwrap();
+        assert!(doubt.hours && !doubt.day && hours.tentative);
+        assert!(doubt.printed_row.as_ref().unwrap().contains("17h3O"));
+        let day = named("Séminaire sans date");
+        assert!(day.doubt.as_ref().is_some_and(|d| d.day && !d.hours));
+        // A session read without trouble is stored exactly as before.
+        let sure = named("Bilan exemple");
+        assert!(sure.doubt.is_none());
+        assert!(!serde_json::to_string(sure).unwrap().contains("doubt"));
+
+        let notes = reading_notes(&first.selected);
+        assert_eq!(notes.len(), 1);
+        assert_eq!(notes[0]["code"], "UNREAD_TEXT");
+        assert_eq!(notes[0]["page"], 1);
+        assert!(notes[0]["quote"].as_str().unwrap().starts_with("14/01"));
+
+        assert!(review_questions(&first)["times"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|q| q["uid"] == json!(hours.uid)));
+        let mut filled = Choices::default();
+        filled.times.insert(
+            hours.uid.clone(),
+            TimeChoice {
+                start: "14:00".into(),
+                end: "17:30".into(),
+            },
+        );
+        let again = typed(&options, &filled, Some(&first.parsed), None);
+        let again = sessions(&again.selected, again.calendar.as_deref()).unwrap();
+        let settled = again.iter().find(|s| s.uid == hours.uid).unwrap();
+        assert_eq!(settled.end.as_deref(), Some("17:30"));
+        assert!(settled.doubt.is_none() && !settled.tentative);
+    }
+
+    #[test]
     fn typed_pipeline_projects_sessions_and_round_trips_participation() {
         use md_inspcal::request::{Choices, Options};
         use md_inspcal::week::{sessions, week_key};

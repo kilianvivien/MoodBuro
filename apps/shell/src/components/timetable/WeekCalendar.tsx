@@ -1,4 +1,5 @@
-import type { Session } from "../../lib/timetable";
+import { CircleAlert } from "lucide-react";
+import type { Session, SessionDoubt } from "../../lib/timetable";
 import { useI18n } from "../../i18n/context";
 
 /** Minutes since midnight of an `HH:MM` wall time. */
@@ -153,9 +154,10 @@ export function WeekCalendar({
   const label = (s: Session) =>
     [
       s.title,
-      s.start ? `${s.start}–${s.end ?? ""}` : t.timetable.allDay,
+      sessionHours(s, t),
       s.location ?? s.locationNote,
       s.tentative ? t.timetable.tentative : null,
+      s.doubt ? t.timetable.doubt.check : null,
       pending.has(s.uid) ? t.timetable.review(1) : null,
     ]
       .filter(Boolean)
@@ -191,11 +193,19 @@ export function WeekCalendar({
       style={{ ...style, "--i": order.get(s.uid) ?? 0 } as React.CSSProperties}
       onClick={() => onSelect(s.uid)}
     >
-      <span className="week-session-title">{s.title}</span>
-      {s.start && (
-        <span className="week-session-meta">
-          {s.start}–{s.end}
-        </span>
+      <span className="week-session-title">
+        {s.doubt && (
+          <CircleAlert
+            size={12}
+            strokeWidth={2}
+            className="week-session-doubt"
+            aria-hidden="true"
+          />
+        )}
+        {s.title}
+      </span>
+      {(s.start || s.doubt?.hours) && (
+        <span className="week-session-meta">{sessionHours(s, t)}</span>
       )}
       {(s.location || s.locationNote) && (
         <span className="week-session-meta week-session-place">
@@ -291,6 +301,20 @@ export function WeekCalendar({
   );
 }
 
+/** A session's hours in words: unread ones are unknown, not a whole day. */
+export function sessionHours(
+  s: {
+    start?: string | null;
+    end?: string | null;
+    doubt?: SessionDoubt | null;
+  },
+  t: ReturnType<typeof useI18n>["t"],
+) {
+  if (s.start) return `${s.start}–${s.end ?? (s.doubt?.hours ? "?" : "")}`;
+  if (s.doubt?.hours) return s.end ? `?–${s.end}` : t.agenda.timeUnknown;
+  return t.timetable.allDay;
+}
+
 /** The same week as a chronological list: narrow windows and VoiceOver. */
 export function WeekList({
   sessions,
@@ -327,7 +351,10 @@ export function WeekList({
               .map((s) => (
                 <li key={s.uid} className="list-row">
                   <span className="event-time">
-                    {s.start ?? t.timetable.allDayShort}
+                    {s.start ??
+                      (s.doubt?.hours
+                        ? t.agenda.timeUnknown
+                        : t.timetable.allDayShort)}
                     {s.end && <span>{s.end}</span>}
                   </span>
                   <span className="row-text">
@@ -345,7 +372,12 @@ export function WeekList({
                   {s.tentative && (
                     <span className="tag">{t.timetable.tentative}</span>
                   )}
-                  {pending.has(s.uid) && (
+                  {s.doubt && (
+                    <span className="tag" data-kind="due">
+                      {t.timetable.doubt.check}
+                    </span>
+                  )}
+                  {pending.has(s.uid) && !s.doubt?.hours && (
                     <span className="tag" data-kind="due">
                       {t.timetable.review(1)}
                     </span>

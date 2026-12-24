@@ -438,6 +438,29 @@ const en = {
               : `${count} Sessions`
         }`,
       excluded: "Not in your week",
+      startTime: "Start time",
+      endTime: "End time",
+      timeOrder: "The end must be after the start.",
+    },
+    doubt: {
+      check: "To check",
+      title: "Check in the PDF",
+      hours: "The hours could not be read.",
+      hoursFill: "The hours could not be read. Fill them in below.",
+      day: "The date could not be read. This is the most likely day.",
+      label: (label: string) =>
+        `“${label}” is not a group MoodBuro knows. Check whether this session is for you.`,
+      printed: (row: string) => `In the PDF: ${row}`,
+      sessions: (count: number) =>
+        `${formatNumber("en", count)} ${plural("en", count) === "one" ? "session" : "sessions"} to check`,
+      notes: "Also check in the PDF",
+      notesHint: "MoodBuro did not fully understand these parts.",
+      page: (page: number) => `page ${page}`,
+      codes: {
+        UNREAD_TEXT: "Row not read",
+        PAGE_NOT_READ: "Page not read",
+        UNKNOWN_COLUMN: "Unknown column",
+      },
     },
     cohort: "Cohort",
     cohorts: {
@@ -1508,6 +1531,29 @@ const fr: Messages = {
               : `à ${count} séances`
         }`,
       excluded: "Hors de votre semaine",
+      startTime: "Heure de début",
+      endTime: "Heure de fin",
+      timeOrder: "La fin doit être après le début.",
+    },
+    doubt: {
+      check: "À vérifier",
+      title: "À vérifier dans le PDF",
+      hours: "L’horaire n’a pas pu être lu.",
+      hoursFill: "L’horaire n’a pas pu être lu. Complétez-le ci-dessous.",
+      day: "La date n’a pas pu être lue. Ce jour est le plus probable.",
+      label: (label: string) =>
+        `«\u00a0${label}\u00a0» n’est pas un groupe connu de MoodBuro. Vérifiez si cette séance vous concerne.`,
+      printed: (row: string) => `Dans le PDF\u00a0: ${row}`,
+      sessions: (count: number) =>
+        `${formatNumber("fr", count)} ${plural("fr", count) === "one" ? "séance" : "séances"} à vérifier`,
+      notes: "Aussi à vérifier dans le PDF",
+      notesHint: "MoodBuro n’a pas bien compris ces éléments.",
+      page: (page: number) => `p.\u00a0${page}`,
+      codes: {
+        UNREAD_TEXT: "Ligne non lue",
+        PAGE_NOT_READ: "Page non lue",
+        UNKNOWN_COLUMN: "Colonne inconnue",
+      },
     },
     cohort: "Cohorte",
     cohorts: {

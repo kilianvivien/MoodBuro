@@ -1,6 +1,12 @@
-# MoodBuro release history · 0.3.0 – 0.6.0
+# MoodBuro release history · 0.3.0 – 0.6.1
 
 [Back to the README](../README.en.md)
+
+## Fixes in 0.6.1
+
+- Timetables use the InspCal 3.0 reader: one unreadable date or time no longer stops the whole week from opening, and groups with new names are recognised more often.
+- Sessions MoodBuro is unsure of are marked “To check”, with the row printed in the PDF. Unreadable hours are no longer shown as an all-day session, and you can fill them in.
+- Rows, pages and columns MoodBuro did not understand are listed under the week.
 
 ## New in 0.6.0
 

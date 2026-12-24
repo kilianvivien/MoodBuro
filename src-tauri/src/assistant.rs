@@ -1119,8 +1119,10 @@ fn timetable_session(id: i64, row: &md_store::StoredSession) -> (Value, Source) 
         "end": card.end,
         "start_utc": utc(row.start_at),
         "end_utc": utc(row.end_at),
-        "all_day": row.all_day,
+        "all_day": card.all_day,
         "tentative": row.tentative,
+        "hours_unreadable_in_pdf": saved.hours_unread().then_some(true),
+        "day_unreadable_in_pdf": saved.day_unread().then_some(true),
     });
     let source = Source {
         kind: "session",
@@ -2481,6 +2483,14 @@ mod tests {
         assert_eq!(card.last_date, "2026-11-18");
         // All-day sources open on noon in Paris that day.
         assert_eq!(source.value, md_inspcal::week::paris_noon("2026-11-16"));
+        // Hours the PDF reader could not make out are unknown, not a whole day.
+        let unread = json!({"title": "Atelier", "start": null, "end": null,
+            "doubt": {"day": false, "hours": true, "label": null, "printedRow": "9hOO · Atelier"}});
+        let (value, source) = timetable_session(4, &stored(unread, true, true));
+        assert_eq!(value["all_day"], false);
+        assert_eq!(value["hours_unreadable_in_pdf"], true);
+        assert_eq!(value["day_unreadable_in_pdf"], Value::Null);
+        assert!(!source.session.unwrap().all_day);
         // An unreadable payload still gives a usable, labelled entry.
         let mut broken = stored(json!(null), false, false);
         broken.payload = "not json".into();

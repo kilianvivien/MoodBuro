@@ -10,7 +10,7 @@ use crate::errors::{warning, EdtError};
 use crate::institution::INSTITUTION;
 use crate::model::{Cell, Document, Page};
 use crate::py::text;
-use crate::timetable::Warning;
+use crate::timetable::{Warning, COLUMN_ROLES};
 
 /// How far a continuation page's edges may drift from the reference page's.
 const PAGE_EDGE_TOLERANCE: f64 = 6.0;
@@ -89,6 +89,15 @@ impl Grid {
         self.columns.iter().find(|column| column.role == role)
     }
 
+    /// Report a page whose sessions may be missing or misread.
+    fn doubt_page(&mut self, page: &Page, message: &str) {
+        self.warnings.push(Warning {
+            code: warning::PAGE_NOT_READ,
+            message: format!("page {} : {message}", page.number),
+            event_uid: None,
+        });
+    }
+
     /// Every column this cell covers; more than one means a merged cell.
     pub fn roles_of(&self, cell: &Cell) -> Vec<String> {
         self.all_columns.iter().filter(|column| column.covers(cell)).map(|column| column.role.clone()).collect()
@@ -158,6 +167,27 @@ fn match_role(label: &str, taken: &[String]) -> Option<String> {
     best.map(|(role, _)| role.to_owned())
 }
 
+/// Marks a heading understood by its place, not by its name.
+const RENAMED: &str = "renamed";
+
+/// The one unknown column standing where `role` belongs, if there is just one.
+fn place_of(role: &str, columns: &[Column], extra: &[Column]) -> Option<usize> {
+    let rank = |role: &str| COLUMN_ROLES.iter().position(|known| *known == role);
+    let wanted = rank(role)?;
+    let mut fitting = (0..extra.len()).filter(|&index| {
+        columns
+            .iter()
+            .all(|column| rank(&column.role).is_none_or(|known| (known < wanted) == (column.x0 < extra[index].x0)))
+    });
+    let found = fitting.next()?;
+    fitting.next().is_none().then_some(found)
+}
+
+/// `Horaires`, `Horaire de la séance`, `Heures`, `Créneau`.
+fn is_hours_heading(label: &str) -> bool {
+    fold(label).split(' ').any(|word| matches!(word, "horaire" | "horaires" | "heures" | "creneau" | "creneaux"))
+}
+
 /// Turn a candidate header strip into columns, or `None` if it is not one.
 ///
 /// A strip is a header when it names every required role. A header that has
@@ -181,6 +211,29 @@ fn header_columns(cells: &[Cell], strip: &[usize]) -> Option<(Vec<Column>, Vec<C
             }
         }
     }
+    // One « Horaires » column for both hours: read as Début and Fin side by
+    // side, so its cells are the merged hours the parser already knows.
+    if !taken.iter().any(|role| role == "start" || role == "end") {
+        if let Some(position) = extra.iter().position(|column| is_hours_heading(&column.label)) {
+            let Column { label, x0, x1, .. } = extra.remove(position);
+            let middle = (x0 + x1) / 2.0;
+            columns.push(Column { role: "start".to_owned(), label: label.clone(), x0, x1: middle });
+            columns.push(Column { role: "end".to_owned(), label, x0: middle, x1 });
+            taken.extend(["start".to_owned(), "end".to_owned()]);
+        }
+    }
+    // One heading renamed among many known ones: the columns have never changed
+    // order, so its place says which it is. It is still reported as unknown.
+    let missing: Vec<&str> =
+        REQUIRED_ROLES.into_iter().filter(|role| !taken.iter().any(|known| known == role)).collect();
+    if let ([role], true) = (&missing[..], columns.len() >= MIN_HEADER_MATCHES) {
+        if let Some(position) = place_of(role, &columns, &extra) {
+            columns.push(Column { role: (*role).to_owned(), ..extra[position].clone() });
+            taken.push((*role).to_owned());
+            // Kept among the extras too, for the warning; `read_page` drops it.
+            extra[position].role = RENAMED.to_owned();
+        }
+    }
     if !REQUIRED_ROLES.iter().all(|role| taken.iter().any(|known| known == role)) {
         return None;
     }
@@ -197,12 +250,11 @@ fn header_columns(cells: &[Cell], strip: &[usize]) -> Option<(Vec<Column>, Vec<C
 /// still assigned to exactly the columns it would have been on the first page.
 /// A boundary that is present *and* joined by a new one is an extra column,
 /// and is still refused.
-fn check_edges<'a>(cells: impl Iterator<Item = &'a Cell>, columns: &[Column]) -> Result<(), EdtError> {
-    let mismatch =
-        || EdtError::column_mismatch("les colonnes de cette page ne correspondent pas à celles de la première");
+fn check_edges<'a>(cells: impl Iterator<Item = &'a Cell>, columns: &[Column]) -> Fit {
     let reference = snap(columns.iter().flat_map(|column| [column.x0, column.x1]).collect(), 1.0);
     let observed = snap(cells.flat_map(|cell| [cell.bbox[0], cell.bbox[2]]).collect(), 1.0);
     let near = |edge: f64, known: f64| (edge - known).abs() <= PAGE_EDGE_TOLERANCE;
+    let mut unknown = 0;
     let mut matched: Vec<bool> =
         reference.iter().map(|&known| observed.iter().any(|&edge| near(edge, known))).collect();
     for &edge in &observed {
@@ -215,37 +267,108 @@ fn check_edges<'a>(cells: impl Iterator<Item = &'a Cell>, columns: &[Column]) ->
         });
         match moved {
             Some(index) => matched[index] = true,
-            None => return Err(mismatch()),
+            None => unknown += 1,
         }
     }
     let count = matched.iter().filter(|&&found| found).count();
     if (count as f64) < MIN_EDGE_OVERLAP * reference.len() as f64 {
-        return Err(mismatch());
+        Fit::Other
+    } else if unknown > 0 {
+        Fit::Doubtful
+    } else {
+        Fit::Same
     }
-    Ok(())
 }
 
+/// How a continuation page's table compares with the first page's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fit {
+    Same,
+    /// The columns are there, with edges the first page does not have.
+    Doubtful,
+    /// Another table altogether.
+    Other,
+}
+
+/// Put a page that repeats the header under different column widths onto the
+/// first page's columns, so that its cells keep the column they print under.
+/// `None` when the two headers do not name the same columns.
+fn realign(cells: &[Cell], own: &[Column], reference: &[Column]) -> Option<Vec<Cell>> {
+    let edges = |columns: &[Column]| -> Vec<f64> { columns.iter().flat_map(|column| [column.x0, column.x1]).collect() };
+    let mut own = own.to_vec();
+    own.sort_by(|left, right| left.x0.total_cmp(&right.x0));
+    if own.len() != reference.len() || own.iter().zip(reference).any(|(left, right)| left.role != right.role) {
+        return None;
+    }
+    let (from, to) = (edges(&own), edges(reference));
+    let place = |x: f64| -> f64 {
+        let last = from.len() - 1;
+        if x <= from[0] {
+            return to[0] + (x - from[0]);
+        }
+        if x >= from[last] {
+            return to[last] + (x - from[last]);
+        }
+        let index = (1..=last).find(|&index| x <= from[index]).unwrap_or(last);
+        let width = from[index] - from[index - 1];
+        let share = if width > 0.0 { (x - from[index - 1]) / width } else { 1.0 };
+        to[index - 1] + share * (to[index] - to[index - 1])
+    };
+    let mut cells = cells.to_vec();
+    for cell in &mut cells {
+        let boxes = std::iter::once(&mut cell.bbox)
+            .chain(cell.lines.iter_mut().map(|line| &mut line.bbox))
+            .chain(cell.links.iter_mut().map(|link| &mut link.bbox));
+        for bbox in boxes {
+            (bbox[0], bbox[2]) = (place(bbox[0]), place(bbox[2]));
+        }
+    }
+    Some(cells)
+}
+
+const OTHER_TABLE: &str = "ce tableau n'a pas les colonnes de l'emploi du temps et n'a pas été lu. \
+                           Vérifiez qu'il ne contient pas de séance.";
+const DOUBTFUL_TABLE: &str = "les colonnes diffèrent de celles de la première page. \
+                              Ses séances sont à relire entièrement.";
+
 fn read_page(grid: &mut Grid, page: &Page) -> Result<(), EdtError> {
+    if page.table_count == 0 && page.cells.is_empty() {
+        grid.doubt_page(page, "aucun tableau trouvé. Vérifiez qu'elle ne contient pas de séance.");
+        return Ok(());
+    }
     let strips = strips_of(&page.cells);
     let header = strips.iter().find_map(|strip| header_columns(&page.cells, strip).map(|found| (strip, found)));
-    let Some((strip, (columns, extra))) = header else {
+    let Some((strip, (columns, mut extra))) = header else {
         if grid.columns.is_empty() {
             return Err(EdtError::header_not_found(
                 "aucune ligne d'en-tête reconnue — attendu Date / Début / Fin / Thème…",
             ));
         }
-        check_edges(page.cells.iter(), &grid.all_columns)?;
+        match check_edges(page.cells.iter(), &grid.all_columns) {
+            Fit::Other => {
+                grid.doubt_page(page, OTHER_TABLE);
+                return Ok(());
+            }
+            Fit::Doubtful => grid.doubt_page(page, DOUBTFUL_TABLE),
+            Fit::Same => {}
+        }
         grid.cells.extend(page.cells.iter().cloned());
         return Ok(());
     };
     if grid.columns.is_empty() {
         for column in &extra {
+            let (label, number) = (&column.label, page.number);
             grid.warnings.push(Warning {
                 code: warning::UNKNOWN_COLUMN,
-                message: format!("colonne inconnue « {} » page {}", column.label, page.number),
+                message: if column.role == RENAMED {
+                    format!("colonne « {label} » page {number}, inconnue, lue d'après sa place dans le tableau")
+                } else {
+                    format!("colonne inconnue « {label} » page {number}")
+                },
                 event_uid: None,
             });
         }
+        extra.retain(|column| column.role != RENAMED);
         if columns.len() < MIN_HEADER_MATCHES {
             // Enough to build events, not enough to be sure the grid is the
             // one we know. Say so loudly and keep going.
@@ -267,7 +390,17 @@ fn read_page(grid: &mut Grid, page: &Page) -> Result<(), EdtError> {
     } else {
         // A continuation page that repeats the header still has to agree with
         // the first page's geometry.
-        check_edges(strip.iter().map(|&index| &page.cells[index]), &grid.all_columns)?;
+        if check_edges(strip.iter().map(|&index| &page.cells[index]), &grid.all_columns) != Fit::Same {
+            extra.retain(|column| column.role != RENAMED);
+            let own: Vec<Column> = columns.into_iter().chain(extra).collect();
+            if let Some(cells) = realign(&page.cells, &own, &grid.all_columns) {
+                grid.cells.extend(
+                    cells.into_iter().enumerate().filter(|(index, _)| !strip.contains(index)).map(|(_, cell)| cell),
+                );
+                return Ok(());
+            }
+            grid.doubt_page(page, DOUBTFUL_TABLE);
+        }
     }
     grid.cells
         .extend((0..page.cells.len()).filter(|index| !strip.contains(index)).map(|index| page.cells[index].clone()));
@@ -280,7 +413,13 @@ fn read_page(grid: &mut Grid, page: &Page) -> Result<(), EdtError> {
 /// never as an error.
 pub fn build(document: &Document) -> Result<Grid, EdtError> {
     let mut grid = Grid::default();
-    for page in &document.pages {
+    // A cover page may come first: start at the first page showing the header.
+    let headed = |page: &Page| strips_of(&page.cells).iter().any(|strip| header_columns(&page.cells, strip).is_some());
+    let first = document.pages.iter().position(headed).unwrap_or(0);
+    for page in &document.pages[..first] {
+        grid.doubt_page(page, "pas d'en-tête d'emploi du temps, page non lue.");
+    }
+    for page in &document.pages[first..] {
         read_page(&mut grid, page)?;
     }
     if REQUIRED_ROLES.iter().any(|role| grid.column(role).is_none()) {
@@ -390,7 +529,12 @@ pub(crate) mod tests {
         let no_header = page_of(&["a", "b"], &[]);
         assert_eq!(build(&document_of("w.pdf", vec![no_header.clone()])).unwrap_err().code, "HEADER_NOT_FOUND");
         let first = page_of(&HEADERS, &[]);
-        assert_eq!(build(&document_of("w.pdf", vec![first.clone(), no_header])).unwrap_err().code, "COLUMN_MISMATCH");
+        let doubts = |pages: Vec<Page>| -> Vec<&'static str> {
+            build(&document_of("w.pdf", pages)).unwrap().warnings.iter().map(|warning| warning.code).collect()
+        };
+        assert_eq!(doubts(vec![first.clone(), no_header.clone()]), ["PAGE_NOT_READ"]);
+        // A cover page is stepped over, and said.
+        assert_eq!(doubts(vec![no_header, first.clone()]), ["PAGE_NOT_READ"]);
         let mut second = page_of(&HEADERS, &[&["07/09", "09h00", "10h00", "Cours", "", "FI", "C101", "", "Droit"]]);
         second.cells.drain(..9);
         assert_eq!(build(&document_of("w.pdf", vec![first, second])).unwrap().cells.len(), 9);
@@ -423,13 +567,49 @@ pub(crate) mod tests {
         let mut far = page_of(&HEADERS, &[row]);
         far.cells.drain(..9);
         shift_boundary(&mut far, 6, 50.0);
-        assert_eq!(build(&document_of("w.pdf", vec![first.clone(), far])).unwrap_err().code, "COLUMN_MISMATCH");
+        let doubt = |page: Page| build(&document_of("w.pdf", vec![first.clone(), page])).unwrap().warnings[0].code;
+        assert_eq!(doubt(far), "PAGE_NOT_READ");
 
         // The original boundary still present beside a new one is an extra column.
         let mut split = page_of(&HEADERS, &[row]);
         split.cells.drain(..9);
         split.cells.push(cell(560.0, 60.0, 581.0, 100.0, "x"));
-        assert_eq!(build(&document_of("w.pdf", vec![first, split])).unwrap_err().code, "COLUMN_MISMATCH");
+        assert_eq!(doubt(split), "PAGE_NOT_READ");
+    }
+
+    #[test]
+    fn a_page_repeating_the_header_brings_its_own_widths() {
+        let row: &[&str] = &["07/09", "09h00", "10h00", "Cours", "", "FI", "C101", "Lire", "Droit"];
+        let mut wider = page_of(&HEADERS, &[row]);
+        shift_boundary(&mut wider, 6, 60.0);
+        let grid = build(&document_of("w.pdf", vec![page_of(&HEADERS, &[row]), wider])).unwrap();
+        assert!(grid.warnings.is_empty());
+        assert_eq!((grid.roles(15), grid.roles(16)), (&["location".to_owned()][..], &["preparation".to_owned()][..]));
+    }
+
+    #[test]
+    fn one_renamed_required_heading_is_known_by_its_place() {
+        for (index, label) in [(0, "Quand"), (1, "De"), (2, "Jusqu'à"), (3, "Séquence")] {
+            let mut headers = HEADERS.to_vec();
+            headers[index] = label;
+            let grid = build(&document_of("w.pdf", vec![page_of(&headers, &[])])).unwrap();
+            let roles: Vec<&str> = grid.columns.iter().map(|column| column.role.as_str()).collect();
+            assert_eq!(roles, COLUMN_ROLES, "{label}");
+            assert!(grid.extra_columns.is_empty());
+            assert_eq!(grid.warnings[0].code, "UNKNOWN_COLUMN");
+        }
+        // Two at once is another table.
+        let mut headers = HEADERS.to_vec();
+        (headers[1], headers[2]) = ("De", "À");
+        assert!(build(&document_of("w.pdf", vec![page_of(&headers, &[])])).is_err());
+    }
+
+    #[test]
+    fn one_hours_column_stands_for_both() {
+        let headers = ["Date", "Horaires", "Thème", "Cohorte", "Salle"];
+        let page = page_of(&headers, &[&["07/09", "09h00 - 10h00", "Cours", "FI", "C101"]]);
+        let grid = build(&document_of("w.pdf", vec![page])).unwrap();
+        assert_eq!(grid.roles(1), ["start", "end"]);
     }
 
     #[test]

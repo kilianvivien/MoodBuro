@@ -661,6 +661,52 @@
         ],
         "calendar_sha256": "7973501f83af41ad06500239487b47612b9a67ec9baa756df71a979659285a32"
       }
+    },
+    "Edt du 11.01.2027 au 15.01.2027 illisible.pdf": {
+      "ALL": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-6cb4e554b9e8c50b",
+          "edt-insp-882334668e05fa32",
+          "edt-insp-cc46b257f3c50828",
+          "edt-insp-b2cf423876ee3ba2",
+          "edt-insp-8fc1d558ed6c7fc2"
+        ],
+        "calendar_sha256": "425d3605e8058ceb193fd8759c26bd270df89cd29b6833967896855b101591f0"
+      },
+      "FI": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-6cb4e554b9e8c50b",
+          "edt-insp-882334668e05fa32",
+          "edt-insp-cc46b257f3c50828",
+          "edt-insp-b2cf423876ee3ba2",
+          "edt-insp-8fc1d558ed6c7fc2"
+        ],
+        "calendar_sha256": "425d3605e8058ceb193fd8759c26bd270df89cd29b6833967896855b101591f0"
+      },
+      "CIL": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-6cb4e554b9e8c50b",
+          "edt-insp-882334668e05fa32",
+          "edt-insp-cc46b257f3c50828",
+          "edt-insp-b2cf423876ee3ba2",
+          "edt-insp-8fc1d558ed6c7fc2"
+        ],
+        "calendar_sha256": "425d3605e8058ceb193fd8759c26bd270df89cd29b6833967896855b101591f0"
+      },
+      "OFF": {
+        "status": 200,
+        "event_uids": [
+          "edt-insp-6cb4e554b9e8c50b",
+          "edt-insp-882334668e05fa32",
+          "edt-insp-cc46b257f3c50828",
+          "edt-insp-b2cf423876ee3ba2",
+          "edt-insp-8fc1d558ed6c7fc2"
+        ],
+        "calendar_sha256": "425d3605e8058ceb193fd8759c26bd270df89cd29b6833967896855b101591f0"
+      }
     }
   }
 }

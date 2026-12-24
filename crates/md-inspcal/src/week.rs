@@ -8,6 +8,38 @@ use inspcal_engine::timetable::Timetable;
 use serde::Serialize;
 use serde_json::Value;
 
+/// What the engine could not read for certain in a session it kept.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Doubt {
+    /// The date was unreadable: the session sits on its likeliest day.
+    pub day: bool,
+    /// The hours were unreadable: `start`, `end` or both are missing.
+    pub hours: bool,
+    /// An audience wording the engine does not know, as printed.
+    pub label: Option<String>,
+    /// The session's row as the PDF prints it.
+    pub printed_row: Option<String>,
+}
+
+impl Doubt {
+    fn of(raw: &Value) -> Option<Self> {
+        let text = |key: &str| {
+            raw[key]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_owned)
+        };
+        let doubt = Self {
+            day: text("unread_day").is_some(),
+            hours: text("unread_hours").is_some(),
+            label: text("unknown_label"),
+            printed_row: text("printed_row"),
+        };
+        (doubt.day || doubt.hours || doubt.label.is_some()).then_some(doubt)
+    }
+}
+
 /// One session of a saved or previewed week.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -35,6 +67,10 @@ pub struct Session {
     pub end_at: Option<i64>,
     pub all_day: bool,
     pub tentative: bool,
+    /// Left out when nothing is doubtful, so weeks saved before it existed
+    /// compare equal to the same week read again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub doubt: Option<Doubt>,
 }
 
 /// Why a week cannot be identified or projected.
@@ -133,6 +169,7 @@ pub fn sessions(selected: &Value, calendar: Option<&[u8]>) -> Result<Vec<Session
                 end_at: event.end.and_then(|time| paris_instant(event.date, time)),
                 all_day: !timed,
                 tentative,
+                doubt: Doubt::of(&event.to_json()["raw"]),
                 uid,
             }
         })

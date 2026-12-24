@@ -369,7 +369,8 @@ fn raw_from(value: Option<&Value>) -> Option<Map<String, Value>> {
     let strings = |value: &Value| value.as_array().is_some_and(|items| items.iter().all(Value::is_string));
     for (key, item) in raw {
         let sound = match key.as_str() {
-            "choice_uid" | "schedule_label" | "until" => item.is_string(),
+            "choice_uid" | "printed_row" | "schedule_label" | "unknown_label" | "unread_day" | "unread_hours"
+            | "until" => item.is_string(),
             "original_schedule_label" => item.is_string() || item.is_null(),
             "default_times" | "lv1_room" | "pdf_start" | "user_times" => item.is_boolean(),
             "page" => item.is_u64(),

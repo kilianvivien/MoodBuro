@@ -1,0 +1,313 @@
+{
+  "source": {
+    "file": "Edt du 11.01.2027 au 15.01.2027 illisible.pdf",
+    "sha256": "d6a10c4abcac6f5fbe2c0c08474a4053701df5ab6a3692308830780bf0a4d046",
+    "week_start": "2027-01-11",
+    "week_end": "2027-01-15",
+    "promotion": "2026-2028",
+    "revision": "2027-01-05T07:00:00+00:00",
+    "parsed_at": "2026-12-24T13:35:22+00:00",
+    "parser_version": "0.2.0"
+  },
+  "events": [
+    {
+      "uid": "edt-insp-6cb4e554b9e8c50b",
+      "date": "2027-01-11",
+      "start": "09:00",
+      "end": "10:30",
+      "title": "Séance de rentrée exemple",
+      "description": null,
+      "module": "Parcours public",
+      "module_color": null,
+      "cohorts": [
+        "FI",
+        "CIL",
+        "OFF"
+      ],
+      "cohort_label": "FI-CIL-OFF 2026-2028",
+      "groups": {
+        "multi": false,
+        "count": 0,
+        "time_ranges": []
+      },
+      "speakers": [
+        "Mme Alice EXEMPLE"
+      ],
+      "location": "Amphi 1",
+      "location_note": null,
+      "preparation": null,
+      "notes": [],
+      "links": [],
+      "remote": false,
+      "raw": {
+        "page": 1,
+        "bbox": [
+          170.0,
+          70.0,
+          370.0,
+          110.0
+        ],
+        "time_ranges": [
+          "09h00-10h30"
+        ],
+        "group_labels": [
+          "FI-CIL-OFF 2026-2028"
+        ],
+        "rooms": [
+          "Amphi 1"
+        ],
+        "red_notes": [],
+        "group_speakers": [
+          "Mme Alice EXEMPLE"
+        ]
+      }
+    },
+    {
+      "uid": "edt-insp-882334668e05fa32",
+      "date": "2027-01-11",
+      "start": "14:00",
+      "end": null,
+      "title": "Conférence illisible",
+      "description": null,
+      "module": "Parcours droit",
+      "module_color": null,
+      "cohorts": [
+        "FI",
+        "CIL",
+        "OFF"
+      ],
+      "cohort_label": "FI-CIL-OFF 2026-2028",
+      "groups": {
+        "multi": false,
+        "count": 0,
+        "time_ranges": []
+      },
+      "speakers": [
+        "M. Bob EXEMPLE"
+      ],
+      "location": "Salle A",
+      "location_note": null,
+      "preparation": null,
+      "notes": [],
+      "links": [],
+      "remote": false,
+      "raw": {
+        "unread_hours": "horaire illisible dans le PDF : « 14h00 - 17h3O »",
+        "schedule_label": "horaire à vérifier",
+        "printed_row": "11/01 · 14h00 · 17h3O · Conférence illisible · M. Bob EXEMPLE · FI-CIL-OFF 2026-2028 · Salle A · Parcours droit",
+        "page": 1,
+        "bbox": [
+          170.0,
+          110.0,
+          370.0,
+          150.0
+        ],
+        "time_ranges": [],
+        "group_labels": [
+          "FI-CIL-OFF 2026-2028"
+        ],
+        "rooms": [
+          "Salle A"
+        ],
+        "red_notes": [],
+        "group_speakers": [
+          "M. Bob EXEMPLE"
+        ]
+      }
+    },
+    {
+      "uid": "edt-insp-cc46b257f3c50828",
+      "date": "2027-01-12",
+      "start": "09:00",
+      "end": "12:00",
+      "title": "Séminaire sans date",
+      "description": null,
+      "module": "Parcours droit",
+      "module_color": null,
+      "cohorts": [
+        "FI",
+        "CIL",
+        "OFF"
+      ],
+      "cohort_label": "FI-CIL-OFF 2026-2028",
+      "groups": {
+        "multi": false,
+        "count": 0,
+        "time_ranges": []
+      },
+      "speakers": [
+        "Mme Claire EXEMPLE"
+      ],
+      "location": "Salle B",
+      "location_note": null,
+      "preparation": null,
+      "notes": [],
+      "links": [],
+      "remote": false,
+      "raw": {
+        "unread_day": "date illisible dans le PDF : « à préciser »",
+        "printed_row": "à préciser · 09h00 · 12h00 · Séminaire sans date · Mme Claire EXEMPLE · FI-CIL-OFF 2026-2028 · Salle B · Parcours droit",
+        "page": 1,
+        "bbox": [
+          170.0,
+          150.0,
+          370.0,
+          190.0
+        ],
+        "time_ranges": [
+          "09h00-12h00"
+        ],
+        "group_labels": [
+          "FI-CIL-OFF 2026-2028"
+        ],
+        "rooms": [
+          "Salle B"
+        ],
+        "red_notes": [],
+        "group_speakers": [
+          "Mme Claire EXEMPLE"
+        ]
+      }
+    },
+    {
+      "uid": "edt-insp-b2cf423876ee3ba2",
+      "date": "2027-01-13",
+      "start": "10:00",
+      "end": "12:00",
+      "title": "Atelier par équipes",
+      "description": null,
+      "module": "Parcours public",
+      "module_color": null,
+      "cohorts": [],
+      "cohort_label": "Équipe rouge / Équipe verte",
+      "groups": {
+        "multi": true,
+        "count": 2,
+        "time_ranges": [
+          "10:00-12:00"
+        ]
+      },
+      "speakers": [],
+      "location": null,
+      "location_note": "Selon le groupe",
+      "preparation": null,
+      "notes": [
+        "Équipe rouge : 10:00-12:00 ; Salle : C101",
+        "Équipe verte : 10:00-12:00 ; Salle : C102"
+      ],
+      "links": [],
+      "remote": false,
+      "raw": {
+        "group_details": [
+          {
+            "start": "10h00",
+            "end": "12h00",
+            "location": "C101",
+            "label": "Équipe rouge"
+          },
+          {
+            "start": "10h00",
+            "end": "12h00",
+            "location": "C102",
+            "label": "Équipe verte"
+          }
+        ],
+        "page": 1,
+        "bbox": [
+          170.0,
+          190.0,
+          370.0,
+          270.0
+        ],
+        "time_ranges": [
+          "10h00-12h00"
+        ],
+        "group_labels": [
+          "Équipe rouge",
+          "Équipe verte"
+        ],
+        "rooms": [
+          "C101",
+          "C102"
+        ],
+        "red_notes": [],
+        "group_speakers": []
+      }
+    },
+    {
+      "uid": "edt-insp-8fc1d558ed6c7fc2",
+      "date": "2027-01-15",
+      "start": "09:00",
+      "end": "10:30",
+      "title": "Bilan exemple",
+      "description": null,
+      "module": "Parcours public",
+      "module_color": null,
+      "cohorts": [
+        "FI",
+        "CIL",
+        "OFF"
+      ],
+      "cohort_label": "FI-CIL-OFF 2026-2028",
+      "groups": {
+        "multi": false,
+        "count": 0,
+        "time_ranges": []
+      },
+      "speakers": [],
+      "location": "Amphi 1",
+      "location_note": null,
+      "preparation": null,
+      "notes": [],
+      "links": [],
+      "remote": false,
+      "raw": {
+        "page": 1,
+        "bbox": [
+          170.0,
+          310.0,
+          370.0,
+          350.0
+        ],
+        "time_ranges": [
+          "09h00-10h30"
+        ],
+        "group_labels": [
+          "FI-CIL-OFF 2026-2028"
+        ],
+        "rooms": [
+          "Amphi 1"
+        ],
+        "red_notes": [],
+        "group_speakers": []
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "code": "UNREAD_TEXT",
+      "event_uid": null,
+      "message": "page 1 : « 14/01 · 09h00 · 11h00 · M. Eric EXEMPLE · FI-CIL-OFF 2026-2028 · C103 » n'a été rattaché à aucune séance. Vérifiez cette ligne dans le PDF."
+    },
+    {
+      "code": "UNREADABLE_HOURS",
+      "event_uid": "edt-insp-882334668e05fa32",
+      "message": "« Conférence illisible » : horaire illisible dans le PDF : « 14h00 - 17h3O ». Complétez l'horaire dans la séance."
+    },
+    {
+      "code": "UNREADABLE_DAY",
+      "event_uid": "edt-insp-cc46b257f3c50828",
+      "message": "« Séminaire sans date » : date illisible dans le PDF : « à préciser ». Séance placée le 12/01, à vérifier."
+    },
+    {
+      "code": "NO_COHORT",
+      "event_uid": "edt-insp-b2cf423876ee3ba2",
+      "message": "« Atelier par équipes » n'indique aucune cohorte FI/CIL/OFF (séance en 2 groupes) — conservée pour tout le monde"
+    },
+    {
+      "code": "AMBIGUOUS_LOCATION",
+      "event_uid": "edt-insp-b2cf423876ee3ba2",
+      "message": "« Atelier par équipes » : salle selon le groupe"
+    }
+  ]
+}

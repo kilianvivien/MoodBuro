@@ -444,13 +444,42 @@ pub fn review_questions(answer: &Answer) -> Value {
     })
 }
 
-/// Warnings of the selected week, as `{code, message, uid}`.
-pub fn warnings(answer: &Answer) -> Vec<Value> {
-    answer.selected["warnings"]
+/// What the engine could not place in the week: rows no session took up,
+/// pages it skipped and column headings it does not know. Doubts about one
+/// session travel with it (`week::Doubt`). The engine writes these messages in
+/// French, so the shell gets the code, page and quoted text and words them.
+pub fn reading_notes(selected: &Value) -> Vec<Value> {
+    selected["warnings"]
         .as_array()
         .into_iter()
         .flatten()
-        .map(|w| json!({"code": text(&w["code"]), "message": text(&w["message"]), "uid": text(&w["event_uid"])}))
+        .filter(|w| {
+            matches!(
+                w["code"].as_str(),
+                Some("UNREAD_TEXT" | "PAGE_NOT_READ" | "UNKNOWN_COLUMN")
+            )
+        })
+        .map(|w| {
+            let message = w["message"].as_str().unwrap_or_default();
+            // The quoted text may itself hold guillemets: take the outer pair.
+            let quote = message
+                .split_once('«')
+                .and_then(|(_, rest)| rest.rsplit_once('»'))
+                .map(|(inside, _)| inside.trim())
+                .filter(|inside| !inside.is_empty());
+            // The page is written outside the quote, before or after it.
+            let outside = match (message.find('«'), message.rfind('»')) {
+                (Some(open), Some(close)) if open < close => {
+                    format!("{} {}", &message[..open], &message[close..])
+                }
+                _ => message.to_owned(),
+            };
+            let page = outside.split_once("page ").and_then(|(_, rest)| {
+                let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                digits.parse::<u32>().ok()
+            });
+            json!({"code": w["code"], "page": page, "quote": quote})
+        })
         .collect()
 }
 
@@ -686,5 +715,24 @@ mod tests {
             .groups
             .insert("edt-sim-1".into(), "Rôles Délégation de l'Ouest".into());
         assert!(choices.validate().is_ok());
+    }
+
+    #[test]
+    fn reading_notes_keep_the_page_and_the_outer_quote_only() {
+        let notes = reading_notes(&json!({"warnings": [
+            {"code": "NO_COHORT", "message": "« Cours » page 9"},
+            {"code": "UNREAD_TEXT", "message": "page 2 : « Atelier « page 7 » · C103 » n'a été rattaché à aucune séance."},
+            {"code": "PAGE_NOT_READ", "message": "page 3 : tableau différent"},
+            {"code": "UNKNOWN_COLUMN", "message": "colonne inconnue « Étage » page 1"},
+        ]}));
+        assert_eq!(
+            notes,
+            [
+                json!({"code": "UNREAD_TEXT", "page": 2, "quote": "Atelier « page 7 » · C103"}),
+                json!({"code": "PAGE_NOT_READ", "page": 3, "quote": null}),
+                json!({"code": "UNKNOWN_COLUMN", "page": 1, "quote": "Étage"}),
+            ]
+        );
+        assert!(reading_notes(&Value::Null).is_empty());
     }
 }

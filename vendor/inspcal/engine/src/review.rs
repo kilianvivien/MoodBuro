@@ -26,7 +26,7 @@ const MAX_STRING_LENGTH: usize = 2_000;
 const MAX_JSON_DEPTH: usize = 8;
 
 /// The `raw` keys anything downstream reads.
-const ALLOWED_RAW_KEYS: [&str; 18] = [
+const ALLOWED_RAW_KEYS: [&str; 22] = [
     "bbox",
     "choice_uid",
     "default_times",
@@ -37,12 +37,16 @@ const ALLOWED_RAW_KEYS: [&str; 18] = [
     "lv1_room",
     "original_schedule_label",
     "page",
+    "printed_row",
     "participation_confirmed",
     "pdf_start",
     "red_notes",
     "rooms",
     "schedule_label",
     "time_ranges",
+    "unknown_label",
+    "unread_day",
+    "unread_hours",
     "until",
     "user_times",
 ];

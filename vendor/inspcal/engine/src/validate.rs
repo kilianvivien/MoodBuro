@@ -52,6 +52,20 @@ pub fn validate(timetable: &mut Timetable) {
         let mut warn = |code, message: String| found.push((code, message, uid.clone()));
         // A day off concerns everyone and has no hours: nothing to check.
         let holiday = is_holiday(event);
+        let raw = |key: &str| event.raw.get(key).and_then(Value::as_str);
+        if let Some(problem) = raw("unread_day") {
+            let day = event.date.day_month();
+            warn(warning::UNREADABLE_DAY, format!("« {title} » : {problem}. Séance placée le {day}, à vérifier."));
+        }
+        if let Some(problem) = raw("unread_hours") {
+            warn(warning::UNREADABLE_HOURS, format!("« {title} » : {problem}. Complétez l'horaire dans la séance."));
+        }
+        if let Some(label) = raw("unknown_label") {
+            warn(
+                warning::UNKNOWN_LABEL,
+                format!("« {title} » : la mention « {label} » n'est pas reconnue. La séance est gardée entière ; vérifiez dans le PDF si elle vous concerne."),
+            );
+        }
         if event.cohorts.is_empty() && !holiday {
             let detail = if event.groups.multi {
                 format!("séance en {} groupes", event.groups.count)
@@ -86,7 +100,7 @@ pub fn validate(timetable: &mut Timetable) {
         }
         let day = event.date.day_month();
         match (event.start, event.end) {
-            (_, None) if !holiday => warn(
+            (_, None) if !holiday && raw("unread_hours").is_none() => warn(
                 warning::UNSCHEDULED_SESSION,
                 format!(
                     "{day} — « {title} » : {}. Conservée comme rappel sans bloquer votre disponibilité ; horaires à vérifier.",
