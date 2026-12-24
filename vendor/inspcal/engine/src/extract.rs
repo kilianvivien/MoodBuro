@@ -498,6 +498,43 @@ fn extract_page(raw: &RawPage) -> Result<Page, ExtractError> {
     })
 }
 
+/// Every page that holds a table.
+///
+/// Word leaves a blank page behind, and a week may come with a page of notes:
+/// neither is a reason to refuse the timetable beside it. A blank page is
+/// dropped; one that shows something but no table is kept empty, with no table
+/// counted, for the grid to report. A document with no table at all is still
+/// refused, with the reason its first page gives.
+fn read_pages(raw: &[RawPage]) -> Result<Vec<Page>, ExtractError> {
+    let mut pages = Vec::new();
+    let mut refused = None;
+    for page in raw {
+        match extract_page(page) {
+            Ok(page) => pages.push(page),
+            Err(error) if matches!(error.code, "NO_TABLE" | "NO_TEXT_LAYER") => {
+                let blank = page.chars.iter().all(Char::is_space) && page.other_objects == 0;
+                if !blank {
+                    pages.push(Page {
+                        number: page.number,
+                        width: page.width,
+                        height: page.height,
+                        cells: Vec::new(),
+                        links: Vec::new(),
+                        table_bbox: None,
+                        table_count: 0,
+                    });
+                }
+                refused = refused.or(Some(error));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    match refused {
+        Some(error) if pages.iter().all(|page| page.table_count == 0) => Err(error),
+        _ => Ok(pages),
+    }
+}
+
 /// Turn what was read from the PDF into the document later stages work on.
 pub fn build(raw: &RawDocument, file: &str, sha256: String) -> Result<Document, ExtractError> {
     let mut metadata = BTreeMap::new();
@@ -507,12 +544,7 @@ pub fn build(raw: &RawDocument, file: &str, sha256: String) -> Result<Document, 
     if let Some(value) = &raw.mod_date {
         metadata.insert("ModDate".to_string(), value.clone());
     }
-    Ok(Document {
-        file: file.to_string(),
-        sha256,
-        pages: raw.pages.iter().map(extract_page).collect::<Result<_, _>>()?,
-        metadata,
-    })
+    Ok(Document { file: file.to_string(), sha256, pages: read_pages(&raw.pages)?, metadata })
 }
 
 #[cfg(test)]

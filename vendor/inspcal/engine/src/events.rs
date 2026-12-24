@@ -60,10 +60,20 @@ static PAIRED_SUBGROUP_RE: LazyLock<Regex> =
 /// `Simulation 2 Rôles Conseil`: the same, for one of two parallel
 /// simulations (14–18 December 2026 negotiation day).
 static ROLE_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?is)(?:Simulation\s+\d+\s+)?R[ôo]les?\s+\S.*"));
+/// The same kind of label in words the school has not used yet: `Sous-groupe
+/// 1`, `Groupe n°2`, `G3`, `Équipe B`, `Atelier 4`, `Groupe 1 (FI)`.
+static OTHER_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| {
+    text::full(
+        r"(?i)(?:sous[- ]?groupe|demi[- ]?groupe|groupe|gr\.?|g|[ée]quipe|atelier|td|bin[ôo]me|trin[ôo]me|section|classe|table)\s*(?:n\s*[°ºo]\.?|num[ée]ro)?\s*(?:[A-Z]|[A-Z]?\d{1,2}[A-Z]?)(?:\s*\([^()]*\))?",
+    )
+});
 static HALF_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?i)Groupe\s*[A-Z]\s*\d+"));
 /// `1/2 Promo A - Groupe 1`: the same, spelt out (16 November 2026).
-static HALF_NUMBERED_GROUP_RE: LazyLock<Regex> =
-    LazyLock::new(|| text::full(r"(?i)(?:demi[- ]promo(?:tion)?|½\s*promo|1/2\s*promo)\s+[AB]\s*[-–]\s*Groupe\s*\d+"));
+static HALF_NUMBERED_GROUP_RE: LazyLock<Regex> = LazyLock::new(|| {
+    text::full(
+        r"(?i)(?:demi[- ]promo(?:tion)?|½\s*promo|1/2\s*promo)\s+[AB]\s*[-–]\s*(?:(?:sous[- ]?)?groupe|gr?\.?|[ée]quipe|atelier|jury|table(?: ronde)?)\s*(?:n\s*[°ºo]\.?\s*)?\d+(?:\s*\([^()]*\))?",
+    )
+});
 
 /// A title may carry a cohort prefix (`FI-CIL-OFF : Parcours …`) to strip.
 static COHORT_PREFIX_RE: LazyLock<Regex> =
@@ -119,7 +129,19 @@ static MERGED_RANGE_RE: LazyLock<Regex> = LazyLock::new(|| {
 static AUTONOMOUS_RE: LazyLock<Regex> =
     LazyLock::new(|| text::full(r"((?:FI|CIL|OFF)(?:-(?:FI|CIL|OFF))*)\s+Travail en autonomie\s+(.+)"));
 
-const HALF_PROMOTION: &str = r"(?:demi[- ]promo(?:tion)?|½\s*promo|1/2\s*promo)\s+([AB])";
+/// `Demi-promo A`, and the ways the same half may be written another week:
+/// `Demi-groupe A`, `Demi-cohorte B`, `Demi-promo 1`, `Promo A`, `Promotion B`.
+/// A numbered `Demi-groupe 1` is not one: it reads as an ordinary group.
+const HALF_PROMOTION: &str = r"(?:(?:demi|½|1/2)[- ]?\s*promo(?:tion)?\s+(?:[AB]|[12])|(?:demi|½|1/2)[- ]?\s*(?:groupe|cohorte|section)\s+[AB]|promo(?:tion)?\s+[AB])";
+
+/// The letter a half-promotion heading names; `1` and `2` stand for A and B.
+fn half_letter(heading: &str) -> Option<String> {
+    match heading.chars().last()?.to_ascii_uppercase() {
+        'A' | '1' => Some("A".to_owned()),
+        'B' | '2' => Some("B".to_owned()),
+        _ => None,
+    }
+}
 
 /// An explicit half-promotion heading, never inferred from group numbers.
 ///
@@ -128,11 +150,11 @@ const HALF_PROMOTION: &str = r"(?:demi[- ]promo(?:tion)?|½\s*promo|1/2\s*promo)
 pub fn half_promotion_label(value: &str) -> Option<String> {
     static HALF: LazyLock<Regex> = LazyLock::new(|| {
         text::full(&format!(
-            r"(?i)(?:(?:{0})(?:\s*-\s*(?:{0}))*(?:\s+20\d{{2}}\s*[-–]\s*(?:20)?\d{{2}})?\s+)?{HALF_PROMOTION}",
+            r"(?i)(?:(?:{0})(?:\s*-\s*(?:{0}))*(?:\s+20\d{{2}}\s*[-–]\s*(?:20)?\d{{2}})?\s+)?(?P<half>{HALF_PROMOTION})",
             tokens()
         ))
     });
-    HALF.captures(&clean_text(value)).map(|found| found[1].to_uppercase())
+    HALF.captures(&clean_text(value)).and_then(|found| half_letter(&found["half"]))
 }
 
 /// `½ promo B - FI-CIL-OFF : Note d'analyse collective`: the half heading and
@@ -422,6 +444,19 @@ impl<'g> Anchor<'g> {
         cells
     }
 
+    /// `own`, with the cells left blank.
+    fn own_or_blank(&self, role: &str) -> Vec<&'g Cell> {
+        let Some(column) = self.grid.column(role) else { return Vec::new() };
+        let mut cells: Vec<&Cell> = self
+            .body
+            .iter()
+            .filter(|&&index| column.covers(self.cell(index)) && self.grid.roles(index).len() == 1)
+            .map(|&index| self.cell(index))
+            .collect();
+        cells.sort_by(|left, right| left.bbox[1].total_cmp(&right.bbox[1]));
+        cells
+    }
+
     fn own_texts(&self, role: &str) -> Vec<String> {
         self.own(role).into_iter().map(|cell| clean_text(&cell.text)).collect()
     }
@@ -507,6 +542,166 @@ fn times(anchor: &Anchor) -> Result<(Vec<String>, Vec<String>), EdtError> {
         return Err(EdtError::time("les horaires de début et de fin ne s'apparient pas"));
     }
     Ok((starts, ends))
+}
+
+/// Whether slots succeed one another, on the hours that could be read. An
+/// unreadable one does not hide the order the others show; `read_hours`
+/// reports it on the session it belongs to.
+fn follow_one_another(slots: &[(Option<Time>, Option<Time>)]) -> bool {
+    let mut previous: Option<(Option<Time>, Option<Time>)> = None;
+    for &(start, end) in slots {
+        // An inverted slot has one wrong hour, most likely the end.
+        let end = end.filter(|end| start.is_none_or(|start| start < *end));
+        if start.is_none() && end.is_none() {
+            return false;
+        }
+        let ordered = match (previous, start, end) {
+            (None, ..) => true,
+            (Some((_, Some(last))), Some(start), _) => last <= start,
+            (Some((Some(first), None)), Some(start), _) => first < start,
+            (Some((_, Some(last))), None, Some(end)) => last < end,
+            _ => false,
+        };
+        if !ordered {
+            return false;
+        }
+        previous = Some((start, end));
+    }
+    true
+}
+
+/// A printed start or end that no hour faces on the other side: a neighbour's
+/// hour must not be borrowed for it in silence.
+fn lone_hour(anchor: &Anchor) -> Option<String> {
+    let (starts, ends) = (anchor.own("start"), anchor.own("end"));
+    if starts.is_empty() || ends.is_empty() {
+        return None;
+    }
+    let alone = |cells: &[&Cell], others: &[&Cell]| {
+        cells
+            .iter()
+            .find(|cell| !others.iter().any(|other| overlaps_rows(other, cell.bbox[1], cell.bbox[3])))
+            .map(|cell| clean_text(&cell.text))
+    };
+    alone(&starts, &ends)
+        .map(|start| format!("{start} - …"))
+        .or_else(|| alone(&ends, &starts).map(|end| format!("… - {end}")))
+}
+
+/// A page that opens on a blank Date cell continues the day before the break —
+/// unless a day of the week would then go missing, which is what a forgotten
+/// date looks like.
+fn skips_a_day(anchor: &Anchor, reference: Date, week_start: Option<Date>, carried: Date) -> bool {
+    let grid = anchor.grid;
+    let place = (anchor.theme.page, anchor.theme.bbox[1]);
+    let printed: Vec<Date> = grid
+        .own_cells_for("date")
+        .into_iter()
+        .map(|index| &grid.cells[index])
+        .filter(|cell| (cell.page, cell.bbox[1]) > place)
+        .filter_map(|cell| dates::parse_day_month(&clean_text(&cell.text), reference, week_start).ok())
+        .collect();
+    let next = printed.into_iter().filter(|day| *day > carried).min();
+    let next = next.or_else(|| week_start.map(|monday| monday.plus_days(5 - monday.weekday())));
+    next.is_some_and(|next| (1..next.days() - carried.days()).any(|ahead| carried.plus_days(ahead).weekday() < 5))
+}
+
+/// The hours of a session as far as they can be read.
+#[derive(Default)]
+struct Hours {
+    start: Option<Time>,
+    end: Option<Time>,
+    /// The printed slots that were understood, one per group.
+    starts: Vec<String>,
+    ends: Vec<String>,
+    /// What could not be read, in the PDF's words.
+    problem: Option<(EdtError, String)>,
+}
+
+/// The slots facing a session. One unreadable or inverted hour leaves the
+/// others standing: the session keeps what is certain and says what is not.
+fn read_hours(anchor: &Anchor) -> Hours {
+    let printed = || {
+        let mut texts = anchor.own_texts("start");
+        texts.extend(anchor.own_texts("end"));
+        texts.extend(anchor.merged_hours().map(|cell| clean_text(&cell.text)).filter(|text| !text.is_empty()));
+        dedupe(texts).join(" / ")
+    };
+    let read =
+        |values: &[String]| -> Vec<Time> { values.iter().filter_map(|text| dates::parse_time(text).ok()).collect() };
+    let (starts, ends) = match times(anchor) {
+        Ok(found) => found,
+        Err(error) => {
+            // No pairs to trust: the widest window, if the hours give one.
+            let start = read(&anchor.own_texts("start")).into_iter().min();
+            let end =
+                read(&anchor.own_texts("end")).into_iter().max().filter(|end| start.is_some_and(|start| start < *end));
+            return Hours { start, end, problem: Some((error, printed())), ..Hours::default() };
+        }
+    };
+    let mut hours = Hours::default();
+    for (first, last) in starts.iter().zip(&ends) {
+        let slot = dates::parse_time(first).and_then(|start| Ok((start, dates::parse_time(last)?)));
+        match slot {
+            Ok((start, end)) if start < end => {
+                hours.start = Some(hours.start.map_or(start, |known| known.min(start)));
+                hours.end = Some(hours.end.map_or(end, |known| known.max(end)));
+                hours.starts.push(first.clone());
+                hours.ends.push(last.clone());
+            }
+            other => {
+                let error = other.err().unwrap_or_else(|| EdtError::time("la séance se termine avant de commencer"));
+                hours.problem.get_or_insert_with(|| (error, format!("{first} - {last}")));
+            }
+        }
+    }
+    if hours.problem.is_none() {
+        hours.problem = lone_hour(anchor).map(|printed| (EdtError::time("un horaire n'a pas de vis-à-vis"), printed));
+    }
+    if hours.start.is_none() && starts.len() == 1 && dates::parse_time(&ends[0]).is_err() {
+        hours.start = dates::parse_time(&starts[0]).ok();
+    }
+    hours
+}
+
+/// The row of a doubtful session as the PDF prints it, column by column, for
+/// the reader to compare without opening the file.
+fn printed_row(anchor: &Anchor) -> String {
+    let mut cells: Vec<&Cell> = anchor.body.iter().map(|&index| anchor.cell(index)).chain([&anchor.theme]).collect();
+    cells.retain(|cell| !is_empty(cell));
+    cells.sort_by(|left, right| left.bbox[0].total_cmp(&right.bbox[0]).then(left.bbox[1].total_cmp(&right.bbox[1])));
+    let row = dedupe(cells.iter().map(|cell| clean_text(&cell.text))).join(" · ");
+    text::head(&row, 600).to_owned()
+}
+
+/// The likeliest day of a session whose Date cell cannot be read: a date it
+/// does print, the weekday it names, then its place in the table, which runs in
+/// date order — the working day after the row above, unless the row below
+/// already prints it. `None` when nothing gives a hint.
+fn likeliest_day(anchor: &Anchor, reference: Date, week_start: Option<Date>, previous: Option<Date>) -> Option<Date> {
+    let texts = anchor.own_texts("date");
+    let readable = |text: &str| dates::parse_day_month(text, reference, week_start).ok();
+    let weekday = || {
+        let index = texts.iter().find_map(|text| dates::printed_weekday(text))?;
+        week_start.map(|monday| monday.plus_days((index - monday.weekday()).rem_euclid(7)))
+    };
+    let grid = anchor.grid;
+    let place = (anchor.theme.page, anchor.theme.bbox[1]);
+    let below = grid
+        .own_cells_for("date")
+        .into_iter()
+        .map(|index| &grid.cells[index])
+        .filter(|cell| (cell.page, cell.bbox[1]) >= place)
+        .find_map(|cell| readable(&clean_text(&cell.text)));
+    let in_order = || match previous {
+        Some(above) => {
+            let next = above.plus_days(1);
+            let free = below.is_none_or(|below| next < below);
+            Some(if next.weekday() < 5 && free && !anchor.own_or_blank("date").is_empty() { next } else { above })
+        }
+        None => week_start.filter(|monday| below.is_none_or(|below| *monday < below)).or(below),
+    };
+    texts.iter().find_map(|text| readable(text)).or_else(weekday).or_else(in_order)
 }
 
 /// `Matin` / `Après-midi` → the block those words stand for.
@@ -737,6 +932,7 @@ fn group_rows(cell: &Cell) -> Vec<Cell> {
 /// Keep explicit group/room/time associations, including shared cells.
 /// Lists cannot be zipped: shared cells and missing dividers need geometry.
 fn group_details(anchor: &Anchor) -> Vec<Map<String, Value>> {
+    let by_layout = labelled_rows(anchor);
     let mut groups = Vec::new();
     let rows = anchor.own("cohort").into_iter().flat_map(|cell| {
         let rows = group_rows(cell);
@@ -745,18 +941,7 @@ fn group_details(anchor: &Anchor) -> Vec<Map<String, Value>> {
     });
     for (group, split) in rows {
         let label = clean_text(&group.text);
-        if ![
-            &*GROUP_FULL_RE,
-            &*LETTER_GROUP_RE,
-            &*PAIRED_GROUP_RE,
-            &*PAIRED_SUBGROUP_RE,
-            &*HALF_GROUP_RE,
-            &*HALF_NUMBERED_GROUP_RE,
-            &*ROLE_GROUP_RE,
-        ]
-        .iter()
-        .any(|pattern| pattern.is_match(&label))
-        {
+        if !by_layout && !is_group_label(&label) {
             continue;
         }
         let faces = |cell: &Cell| cell.bbox[1] <= group.bbox[1] + 2.0 && cell.bbox[3] >= group.bbox[3] - 2.0;
@@ -810,16 +995,100 @@ fn group_details(anchor: &Anchor) -> Vec<Map<String, Value>> {
         fields.insert("label".to_owned(), json!(label));
         groups.push(fields);
     }
+    // Rows recognised by their place alone are a choice only when choosing
+    // changes something: a room, a speaker or an hour of their own.
+    if by_layout && !groups.iter().all(is_known_group) {
+        let bare = |group: &Map<String, Value>| {
+            let mut group = group.clone();
+            group.shift_remove("label");
+            group
+        };
+        if groups.windows(2).all(|pair| bare(&pair[0]) == bare(&pair[1])) {
+            groups.retain(is_known_group);
+        }
+    }
     groups
 }
 
-fn group_notes(details: &[Map<String, Value>]) -> Result<Vec<String>, EdtError> {
+fn is_known_group(group: &Map<String, Value>) -> bool {
+    group.get("label").and_then(Value::as_str).is_some_and(is_group_label)
+}
+
+/// Whether a Cohorte label names a group. A demi-promo alone is not one, even
+/// written `Demi-groupe A`: it is chosen once for the whole week.
+fn is_group_label(label: &str) -> bool {
+    [
+        &*GROUP_FULL_RE,
+        &*LETTER_GROUP_RE,
+        &*PAIRED_GROUP_RE,
+        &*PAIRED_SUBGROUP_RE,
+        &*HALF_GROUP_RE,
+        &*HALF_NUMBERED_GROUP_RE,
+        &*ROLE_GROUP_RE,
+    ]
+    .iter()
+    .any(|pattern| pattern.is_match(label))
+        || (OTHER_GROUP_RE.is_match(label) && half_promotion_label(label).is_none())
+}
+
+/// Several Cohorte rows facing one session, each with a label of its own that
+/// names neither a cohort nor a demi-promo: groups, whatever the school calls
+/// them this week (`Équipe rouge`, `Jury 2`, `Table des préfets`).
+fn labelled_rows(anchor: &Anchor) -> bool {
+    let labels = anchor.own_texts("cohort");
+    labels.len() > 1
+        && dedupe(labels.iter().map(|label| fold(label))).len() == labels.len()
+        && labels.iter().all(|label| {
+            !fold(label).is_empty()
+                && parse_cohorts(label).0.is_empty()
+                && half_promotion_label(label).is_none()
+                && !fold(label).contains("inscrit")
+        })
+}
+
+/// A group or demi-promo wording that was printed and not understood, if any.
+/// It is said out loud: the session is kept whole and no choice is offered.
+fn unknown_label(anchor: &Anchor, title: &str, half: bool, details: &[Map<String, Value>]) -> Option<String> {
+    static HALF_WORD: LazyLock<Regex> = LazyLock::new(|| {
+        text::regex(
+            r"(?i)(?:\bdemi[- ]|½\s*|\b1/2\s*|\bmoiti[ée]\s+)(?:de\s+)?(?:promo|groupe|cohorte|section|classe|[A-B1-2]\b)",
+        )
+    });
+    let labels = anchor.own_texts("cohort");
+    if !half {
+        let printed = std::iter::once(title).chain(labels.iter().map(String::as_str));
+        let known = |label: &str| details.iter().any(|group| group.get("label").and_then(Value::as_str) == Some(label));
+        if let Some(found) = printed.into_iter().find(|text| HALF_WORD.is_match(text) && !known(text)) {
+            // Demi-promos facing one another in one session are read, and listed.
+            if !labels.iter().any(|label| half_promotion_label(label).is_some() || label.contains("Groupe")) {
+                return Some(found.to_owned());
+            }
+        }
+    }
+    if labels.len() > 1 && details.is_empty() && dedupe(labels.iter().cloned()).len() > 1 {
+        return labels
+            .iter()
+            .find(|label| {
+                parse_cohorts(label).0.is_empty()
+                    && half_promotion_label(label).is_none()
+                    && parse_group_count(label).is_none()
+            })
+            .cloned();
+    }
+    None
+}
+
+fn group_notes(details: &[Map<String, Value>]) -> Vec<String> {
     let mut notes = Vec::new();
     for fields in details {
         let field = |key: &str| fields.get(key).and_then(Value::as_str);
         let mut parts: Vec<String> = field("title").map(str::to_owned).into_iter().collect();
         if let (Some(start), Some(end)) = (field("start"), field("end")) {
-            parts.push(dates::format_range(dates::parse_time(start)?, dates::parse_time(end)?));
+            parts.push(match (dates::parse_time(start), dates::parse_time(end)) {
+                (Ok(start), Ok(end)) => dates::format_range(start, end),
+                // Unreadable: the reader gets what the PDF prints.
+                _ => format!("{start} - {end}"),
+            });
         }
         if let Some(location) = field("location") {
             parts.push(format!("Salle : {location}"));
@@ -831,7 +1100,7 @@ fn group_notes(details: &[Map<String, Value>]) -> Result<Vec<String>, EdtError> 
             notes.push(format!("{} : {}", field("label").unwrap_or_default(), parts.join(" ; ")));
         }
     }
-    Ok(notes)
+    notes
 }
 
 /// Sub-groups are flagged, not split.
@@ -955,7 +1224,11 @@ fn workshop_blocks(grid: &Grid) -> Vec<(usize, Anchor<'_>)> {
 /// each half keeps its own hours and the weekly A/B choice applies.
 fn sequential_slots(anchor: Anchor<'_>) -> Result<Vec<Anchor<'_>>, EdtError> {
     let cohorts = anchor.own("cohort");
-    let (starts, ends) = (anchor.own("start"), anchor.own("end"));
+    let (mut starts, mut ends) = (anchor.own("start"), anchor.own("end"));
+    if starts.len() != ends.len() {
+        // One hour of a slot may be left blank: its row still counts.
+        (starts, ends) = (anchor.own_or_blank("start"), anchor.own_or_blank("end"));
+    }
     let aligned = |first: &Cell, last: &Cell| {
         (first.bbox[1] - last.bbox[1]).abs() <= 1.0 && (first.bbox[3] - last.bbox[3]).abs() <= 1.0
     };
@@ -976,14 +1249,12 @@ fn sequential_slots(anchor: Anchor<'_>) -> Result<Vec<Anchor<'_>>, EdtError> {
             return Ok(vec![anchor]);
         }
     }
-    let mut hours = Vec::new();
-    for (first, last) in starts.iter().zip(&ends) {
-        hours.push((dates::parse_time(&first.text)?, dates::parse_time(&last.text)?));
-    }
-    if hours.iter().any(|(start, end)| start >= end) {
-        return Err(EdtError::time("la séance se termine avant de commencer"));
-    }
-    if hours.windows(2).any(|pair| pair[0].1 > pair[1].0) {
+    let hours: Vec<_> = starts
+        .iter()
+        .zip(&ends)
+        .map(|(first, last)| (dates::parse_time(&first.text).ok(), dates::parse_time(&last.text).ok()))
+        .collect();
+    if !follow_one_another(&hours) {
         return Ok(vec![anchor]);
     }
     let theme = &anchor.theme;
@@ -1062,10 +1333,18 @@ pub fn build(document: &Document, grid: &Grid) -> Result<Vec<Event>, EdtError> {
     // Per event: the Module cell it faces, and its printed demi-promo heading.
     let mut sections: Vec<Section> = Vec::new();
     let mut first_page = 0;
+    // One bad cell must not cost the week, but a week where nothing can be
+    // dated, or timed, is a table this parser does not understand.
+    let mut sessions_timed = 0;
+    let mut guessed: Option<((u32, [f64; 4]), Date)> = None;
+    let (mut undated, mut untimed): (Vec<EdtError>, Vec<EdtError>) = (Vec::new(), Vec::new());
 
     for anchor in anchors(grid)? {
         let theme = &anchor.theme;
-        let span = date_range(&anchor, reference)?;
+        // An unreadable range falls through to the ordinary date, and its doubt.
+        let span = date_range(&anchor, reference).unwrap_or(None);
+        let mut unread_day = None;
+        let mut unread_hours = None;
         let first_date =
             first_dates.iter().find(|(page, _)| *page == theme.page).map_or(f64::INFINITY, |(_, top)| *top);
         let carried = match events.last() {
@@ -1074,9 +1353,46 @@ pub fn build(document: &Document, grid: &Grid) -> Result<Vec<Event>, EdtError> {
         };
         let (day, until, unscheduled) = match span {
             Some((first, last, label)) => (first, Some(last), Some(label)),
-            None => (date_of(&anchor, reference, week_start, carried)?, None, unscheduled_label(&anchor)?),
+            None => {
+                let printed = anchor.own_texts("date").join(" / ");
+                let day = match date_of(&anchor, reference, week_start, carried) {
+                    Ok(day) => {
+                        if dates::printed_weekday(&printed).is_some_and(|weekday| weekday != day.weekday()) {
+                            unread_day = Some(format!("« {printed} » : le jour et la date ne correspondent pas"));
+                        } else if printed.is_empty()
+                            && (events.last().is_some_and(is_holiday)
+                                || skips_a_day(&anchor, reference, week_start, day))
+                        {
+                            unread_day =
+                                Some("aucune date imprimée en haut de la page, le jour est incertain".to_owned());
+                        }
+                        day
+                    }
+                    Err(error) => {
+                        let previous = events.last().map(|event| event.date);
+                        // Every session facing one unreadable cell shares its day.
+                        let cell = anchor.own_or_blank("date").first().map(|cell| (cell.page, cell.bbox));
+                        let day = match guessed {
+                            Some((known, day)) if cell == Some(known) => Some(day),
+                            _ => likeliest_day(&anchor, reference, week_start, previous),
+                        };
+                        let Some(day) = day else { return Err(error) };
+                        guessed = cell.map(|cell| (cell, day));
+                        unread_day = Some(if printed.is_empty() {
+                            "aucune date imprimée en face de la séance".to_owned()
+                        } else {
+                            format!("date illisible dans le PDF : « {printed} »")
+                        });
+                        undated.push(error);
+                        day
+                    }
+                };
+                // An unreadable « À partir de … » is an unreadable hour.
+                (day, None, unscheduled_label(&anchor).unwrap_or(None))
+            }
         };
         let block = unscheduled.as_deref().and_then(half_day);
+        let timed = until.is_none() && unscheduled.is_none();
         let (mut starts, mut ends) = (Vec::new(), Vec::new());
         let (start, mut end) = if until.is_some() {
             (None, None)
@@ -1087,18 +1403,18 @@ pub fn build(document: &Document, grid: &Grid) -> Result<Vec<Event>, EdtError> {
                 None => (None, None),
             }
         } else {
-            (starts, ends) = times(&anchor)?;
-            // Every start, then every end: the first unreadable one is the
-            // error reported, and Python meets them in this order.
-            let read =
-                |values: &[String]| values.iter().map(|value| dates::parse_time(value)).collect::<Result<Vec<_>, _>>();
-            (read(&starts)?.into_iter().min(), read(&ends)?.into_iter().max())
-        };
-        if let (Some(start), Some(end)) = (start, end) {
-            if start >= end {
-                return Err(EdtError::time("la séance se termine avant de commencer"));
+            let hours = read_hours(&anchor);
+            (starts, ends) = (hours.starts, hours.ends);
+            if let Some((error, printed)) = hours.problem {
+                unread_hours = Some(if printed.is_empty() {
+                    "aucun horaire imprimé en face de la séance".to_owned()
+                } else {
+                    format!("horaire illisible dans le PDF : « {printed} »")
+                });
+                untimed.push(error);
             }
-        }
+            (hours.start, hours.end)
+        };
 
         let (title, description, prefix_tokens) = title_and_description(&anchor);
         let day_end = start.is_some() && end.is_none() && block.is_none() && runs_to_day_end(&title);
@@ -1150,7 +1466,7 @@ pub fn build(document: &Document, grid: &Grid) -> Result<Vec<Event>, EdtError> {
                 format!("{header} : {note}")
             }
         }));
-        notes.extend(group_notes(&details)?);
+        notes.extend(group_notes(&details));
 
         let mut sources: Vec<(&str, &Cell)> = vec![("theme", theme)];
         for role in ["speakers", "cohort", "location", "preparation", "module"] {
@@ -1169,6 +1485,25 @@ pub fn build(document: &Document, grid: &Grid) -> Result<Vec<Event>, EdtError> {
             .or_else(|| label.as_deref().and_then(half_promotion_label));
         if let Some(half) = half {
             raw.insert("half_promotion".to_owned(), json!(half));
+        }
+        let is_half = raw.contains_key("half_promotion");
+        if let Some(label) = unknown_label(&anchor, &title, is_half, &details) {
+            raw.insert("unknown_label".to_owned(), json!(label));
+        }
+        if let Some(problem) = &unread_day {
+            raw.insert("unread_day".to_owned(), json!(problem));
+        }
+        if let Some(problem) = &unread_hours {
+            raw.insert("unread_hours".to_owned(), json!(problem));
+            if end.is_none() {
+                raw.insert("schedule_label".to_owned(), json!("horaire à vérifier"));
+            }
+        }
+        if ["unknown_label", "unread_day", "unread_hours"].iter().any(|key| raw.contains_key(*key)) {
+            raw.insert("printed_row".to_owned(), json!(printed_row(&anchor)));
+        }
+        if timed {
+            sessions_timed += 1;
         }
         if let Some(label) = &unscheduled {
             raw.insert("schedule_label".to_owned(), json!(label));
@@ -1223,8 +1558,54 @@ pub fn build(document: &Document, grid: &Grid) -> Result<Vec<Event>, EdtError> {
             occurrence: 1,
         });
     }
+    if undated.len() == events.len() && !undated.is_empty() {
+        return Err(undated.remove(0));
+    }
+    if untimed.len() == sessions_timed && (untimed.len() > 1 || untimed.len() == events.len()) && !untimed.is_empty() {
+        return Err(untimed.remove(0));
+    }
     inherit_half_promotions(&mut events, &sections);
     Ok(events)
+}
+
+/// Printed rows no session took up: a line without an intitulé, or a cell that
+/// fits no column. One entry per row, `(page, text)`, for the reader to check.
+///
+/// A row that only prints its date is a day without class, not a loss.
+pub fn unread_rows(grid: &Grid) -> Vec<(u32, String)> {
+    let Ok(anchors) = anchors(grid) else { return Vec::new() };
+    let read = |index: usize| {
+        let cell = &grid.cells[index];
+        let roles = grid.roles(index);
+        anchors.iter().any(|anchor| {
+            anchor.workshops.contains(&index)
+                || (cell.page == anchor.theme.page
+                    && (cell.bbox == anchor.theme.bbox || !roles.is_empty() && anchor.body.contains(&index)))
+        })
+    };
+    let left: Vec<usize> =
+        (0..grid.cells.len()).filter(|&index| !is_empty(&grid.cells[index]) && !read(index)).collect();
+    let mut rows: Vec<(u32, f64, f64, Vec<usize>)> = Vec::new();
+    for index in left {
+        let cell = &grid.cells[index];
+        let row =
+            rows.iter_mut().find(|(page, top, bottom, _)| *page == cell.page && overlaps_rows(cell, *top, *bottom));
+        match row {
+            Some((_, top, bottom, cells)) => {
+                (*top, *bottom) = (top.min(cell.bbox[1]), bottom.max(cell.bbox[3]));
+                cells.push(index);
+            }
+            None => rows.push((cell.page, cell.bbox[1], cell.bbox[3], vec![index])),
+        }
+    }
+    rows.into_iter()
+        .filter(|(_, _, _, cells)| cells.iter().any(|&index| grid.roles(index) != ["date"]))
+        .map(|(page, _, _, mut cells)| {
+            cells.sort_by(|&left, &right| grid.cells[left].bbox[0].total_cmp(&grid.cells[right].bbox[0]));
+            let text = cells.iter().map(|&index| clean_text(&grid.cells[index].text)).collect::<Vec<_>>().join(" · ");
+            (page, text::head(&text, 300).to_owned())
+        })
+        .collect()
 }
 
 /// The Module cell an event faces (page and bbox bits), and its printed
@@ -1399,7 +1780,92 @@ mod tests {
     }
 
     #[test]
-    fn hours_that_do_not_pair_or_run_backwards_are_blocking() {
+    fn one_unreadable_cell_costs_its_own_certainty_and_nothing_else() {
+        let good: &[&str] = &["08/09", "09h00", "10h00", "Droit", "", "FI", "C101", "", ""];
+        let read = |start: &str, end: &str| {
+            let mut events = week(&[&["07/09", start, end, "Cours", "", "FI", "", "", ""], good]).unwrap();
+            assert_eq!(events.len(), 2);
+            assert!(!events[1].raw.contains_key("unread_hours") && !events[1].raw.contains_key("unread_day"));
+            events.remove(0)
+        };
+        let nine = Time::new(9, 0);
+        let missing = read("", "");
+        assert_eq!((missing.start, missing.end), (None, None));
+        assert_eq!(missing.raw["unread_hours"], "aucun horaire imprimé en face de la séance");
+        let late = read("09h00", "à confirmer");
+        assert_eq!((late.start, late.end), (nine, None));
+        assert_eq!(late.raw["schedule_label"], "horaire à vérifier");
+        // A digit typed as a letter must not be read as a round hour.
+        assert_eq!(read("09h00", "10h3O").end, None);
+        assert!(read("12h00", "09h00").raw.contains_key("unread_hours"));
+
+        let monday: &[&str] = &["07/09", "09h00", "10h00", "Cours", "", "FI", "", "", ""];
+        let undated = week(&[monday, &["à définir", "14h00", "15h00", "Débat", "", "FI", "", "", ""], good]).unwrap();
+        assert_eq!(undated[1].date.day_month(), "07/09");
+        assert_eq!(undated[1].raw["unread_day"], "date illisible dans le PDF : « à définir »");
+        // With a day free before the next printed one, that is the day meant.
+        let tuesday = week(&[
+            monday,
+            &["31/02", "14h00", "15h00", "Débat", "", "FI", "", "", ""],
+            &["09/09", "14h00", "15h00", "Droit", "", "FI", "", "", ""],
+        ])
+        .unwrap();
+        assert_eq!(tuesday[1].date.day_month(), "08/09");
+        // The weekday it names is a better guess than the row above.
+        let named = week(&[monday, &["Jeudi 31/02", "14h00", "15h00", "Débat", "", "FI", "", "", ""]]).unwrap();
+        assert_eq!(named[1].date.day_month(), "10/09");
+        let contradictory = week(&[monday, &["Jeudi 08/09", "14h00", "15h00", "Débat", "", "FI", "", "", ""]]).unwrap();
+        assert_eq!(contradictory[1].date.day_month(), "08/09");
+        assert!(contradictory[1].raw.contains_key("unread_day"));
+    }
+
+    #[test]
+    fn rows_with_labels_of_their_own_are_groups_whatever_they_are_called() {
+        let labelled = |labels: [&str; 2], rooms: [&str; 2]| {
+            let mut page = page_of(&HEADERS, &[&["07/09", "09h00", "10h00", "Cours", "", "", "", "", ""]]);
+            page.cells.retain(|cell| !(cell.bbox[1] == 60.0 && [470.0, 560.0].contains(&cell.bbox[0])));
+            for (index, top) in [60.0, 80.0].into_iter().enumerate() {
+                page.cells.push(cell(470.0, top, 560.0, top + 20.0, labels[index]));
+                page.cells.push(cell(560.0, top, 650.0, top + 20.0, rooms[index]));
+            }
+            let document = document_of("Edt du 07.09.2026 au 11.09.2026.pdf", vec![page]);
+            build(&document, &crate::grid::build(&document).unwrap()).unwrap().remove(0)
+        };
+        let choices = |event: &Event| {
+            let details = event.raw.get("group_details").and_then(Value::as_array).cloned().unwrap_or_default();
+            details.iter().map(|group| group["label"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+        };
+        for labels in [
+            ["Équipe rouge", "Équipe verte"],
+            ["Sous-groupe 1", "Sous-groupe 2"],
+            ["G1", "G2"],
+            ["Jury Nord", "Jury Sud"],
+        ] {
+            assert_eq!(choices(&labelled(labels, ["C101", "C102"])), labels);
+        }
+        // Cohorts and demi-promos have their own choices already.
+        assert!(choices(&labelled(["FI", "CIL"], ["C101", "C102"])).is_empty());
+        assert!(choices(&labelled(["Demi-groupe A", "Demi-groupe B"], ["C101", "C102"])).is_empty());
+        // Nothing to choose between, and wording nobody knows: it is said.
+        let same = labelled(["Équipe rouge", "Équipe verte"], ["", ""]);
+        assert!(choices(&same).is_empty());
+        assert_eq!(same.raw["unknown_label"], "Équipe rouge");
+    }
+
+    #[test]
+    fn a_row_without_a_title_is_reported_not_lost() {
+        let rows: [&[&str]; 3] = [
+            &["07/09", "09h00", "10h00", "Cours", "", "FI", "", "", ""],
+            &["08/09", "14h00", "15h00", "", "Mme X", "FI", "C101", "", ""],
+            &["09/09", "", "", "", "", "", "", "", ""],
+        ];
+        let document = document_of("Edt du 07.09.2026 au 11.09.2026.pdf", vec![page_of(&HEADERS, &rows)]);
+        let unread = unread_rows(&crate::grid::build(&document).unwrap());
+        assert_eq!(unread, [(1, "08/09 · 14h00 · 15h00 · Mme X · FI · C101".to_owned())]);
+    }
+
+    #[test]
+    fn a_week_with_nothing_readable_is_still_refused() {
         let missing = week(&[&["07/09", "", "", "Cours", "", "FI", "", "", ""]]).unwrap_err();
         assert_eq!(missing.message, "aucun horaire de début ou de fin ne fait face à cette séance");
         let backwards = week(&[&["07/09", "12h00", "09h00", "Cours", "", "FI", "", "", ""]]).unwrap_err();

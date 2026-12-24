@@ -25,6 +25,7 @@ pub fn parse_document(document: &Document, cohorts: Option<&[String]>, now: i64)
     let bounds = dates::week_bounds_from_filename(source_name)?;
     let built = grid::build(document)?;
     let parsed = events::build(document, &built)?;
+    let unread = events::unread_rows(&built);
     let provenance = Source {
         file: source_name.to_owned(),
         sha256: document.sha256.clone(),
@@ -36,6 +37,13 @@ pub fn parse_document(document: &Document, cohorts: Option<&[String]>, now: i64)
         parser_version: Some(PARSER_VERSION.to_owned()),
     };
     let mut timetable = Timetable::new(provenance, parsed, built.warnings);
+    for (page, text) in unread {
+        timetable.warn(
+            warning::UNREAD_TEXT,
+            format!("page {page} : « {text} » n'a été rattaché à aucune séance. Vérifiez cette ligne dans le PDF."),
+            None,
+        );
+    }
     if bounds.is_none() {
         // The file name carried no week, so the year came from the PDF's
         // creation date. That is a guess, and it is also the one case where

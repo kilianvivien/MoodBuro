@@ -83,8 +83,18 @@ pub mod warning {
     pub const IMPLAUSIBLE_TIME: &str = "IMPLAUSIBLE_TIME";
     pub const DUPLICATE_UID: &str = "DUPLICATE_UID";
     pub const LOW_CONFIDENCE: &str = "LOW_CONFIDENCE";
+    /// A session kept although its day could not be read for certain.
+    pub const UNREADABLE_DAY: &str = "UNREADABLE_DAY";
+    /// The same for its hours, which the reviewer can fill in.
+    pub const UNREADABLE_HOURS: &str = "UNREADABLE_HOURS";
+    /// A printed text that no session took up.
+    pub const UNREAD_TEXT: &str = "UNREAD_TEXT";
+    /// A group or demi-promo wording the parser does not know.
+    pub const UNKNOWN_LABEL: &str = "UNKNOWN_LABEL";
+    /// A page left out, or read although its columns differ.
+    pub const PAGE_NOT_READ: &str = "PAGE_NOT_READ";
 
-    const ALL: [&str; 18] = [
+    const ALL: [&str; 23] = [
         NO_COHORT,
         UNSCHEDULED_SESSION,
         DEFAULT_SCHEDULE,
@@ -103,6 +113,11 @@ pub mod warning {
         IMPLAUSIBLE_TIME,
         DUPLICATE_UID,
         LOW_CONFIDENCE,
+        UNREADABLE_DAY,
+        UNREADABLE_HOURS,
+        UNREAD_TEXT,
+        UNKNOWN_LABEL,
+        PAGE_NOT_READ,
     ];
 
     /// `WarningCode(value)`: the known code, or nothing.

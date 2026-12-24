@@ -117,6 +117,12 @@ pub fn render_description(event: &Event, source_file: &str) -> String {
         lines.push("Séance facultative : participation non confirmée. Votre disponibilité reste libre.".to_owned());
         lines.push(String::new());
     }
+    let doubts: Vec<&str> =
+        ["unread_day", "unread_hours"].iter().filter_map(|key| event.raw.get(*key).and_then(Value::as_str)).collect();
+    if !doubts.is_empty() {
+        lines.extend(doubts.iter().map(|doubt| format!("⚠ À vérifier dans le PDF : {doubt}.")));
+        lines.push(String::new());
+    }
     if is_holiday(event) {
         lines.push("Jour férié : journée sans cours.".to_owned());
         lines.push(String::new());
@@ -382,7 +388,8 @@ fn vevent(event: &Event, timetable: &Timetable, options: &IcsOptions, cancelled:
     let tentative = unconfirmed(event);
     let status = if cancelled {
         "CANCELLED"
-    } else if tentative {
+    } else if tentative || ["unread_day", "unread_hours"].iter().any(|key| truthy(event.raw.get(*key))) {
+        // A day or an hour nobody could read is not a confirmed session.
         "TENTATIVE"
     } else {
         "CONFIRMED"

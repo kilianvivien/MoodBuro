@@ -376,6 +376,11 @@ pub fn select_groups(timetables: &[Timetable], choices: &Choices, now: i64) -> R
                 if event.location.as_ref().is_some_and(|room| !room.is_empty()) {
                     drop(table, &[warning::AMBIGUOUS_LOCATION]);
                 }
+                drop(table, &[warning::UNREADABLE_HOURS]);
+                if let Some(problem) = text_of(&event.raw, "unread_hours") {
+                    let message = format!("« {} » : {problem}. Complétez l'horaire dans la séance.", event.title);
+                    table.warn(warning::UNREADABLE_HOURS, message, Some(uid.clone()));
+                }
             }
             // The room comes last: an LV1 room read off Moodle is a fact about
             // this week, and outranks whatever the group cell happened to say.
@@ -404,7 +409,7 @@ pub fn select_groups(timetables: &[Timetable], choices: &Choices, now: i64) -> R
             }
             if let Some(times) = choices.times.get(&uid) {
                 set_times(&mut event, times)?;
-                drop(table, &[warning::UNSCHEDULED_SESSION, warning::DEFAULT_SCHEDULE]);
+                drop(table, &[warning::UNSCHEDULED_SESSION, warning::DEFAULT_SCHEDULE, warning::UNREADABLE_HOURS]);
                 if event.end.is_none() {
                     table.warn(
                         warning::UNSCHEDULED_SESSION,
@@ -463,18 +468,23 @@ fn apply_group(event: &mut Event, choice: &str) -> Result<(), String> {
     let [group] = matches[..] else {
         return Err("Le groupe choisi est inconnu pour cette séance.".to_owned());
     };
-    let (Some(start), Some(end)) = (text_of(group, "start"), text_of(group, "end")) else {
-        return Err("Les horaires de ce groupe sont ambigus.".to_owned());
-    };
-    // Python lets an unreadable hour escape here as a parser error, which no
-    // caller expects. It is the same refusal as hours that run backwards.
-    let invalid = || "Les horaires de ce groupe sont invalides.".to_owned();
-    let start = dates::parse_time(start).map_err(|_| invalid())?;
-    let end = dates::parse_time(end).map_err(|_| invalid())?;
-    if start >= end {
-        return Err(invalid());
+    // A group whose own hours are missing or unreadable can still be chosen:
+    // the session keeps its printed window, and the hours stay in question.
+    let hour = |key: &str| text_of(group, key).and_then(|text| dates::parse_time(text).ok());
+    match (hour("start"), hour("end")) {
+        (Some(start), Some(end)) if start < end => {
+            (event.start, event.end) = (Some(start), Some(end));
+            if event.raw.shift_remove("unread_hours").is_some() {
+                event.raw.shift_remove("schedule_label");
+            }
+        }
+        _ => {
+            if !event.raw.contains_key("unread_hours") {
+                let problem = format!("horaire de « {choice} » illisible dans le PDF");
+                event.raw.insert("unread_hours".to_owned(), json!(problem));
+            }
+        }
     }
-    (event.start, event.end) = (Some(start), Some(end));
     event.cohort_label = Some(choice.to_owned());
     if let Some(title) = text_of(group, "title").filter(|title| !title.is_empty()) {
         // A block of workshops: the group's own is the session.
@@ -519,7 +529,8 @@ fn keep_sport(event: &mut Event) {
 /// editable, start included.
 fn set_times(event: &mut Event, choice: &Value) -> Result<(), String> {
     static HOUR: LazyLock<Regex> = LazyLock::new(|| text::full(r"(?:[01]\d|2[0-3]):[0-5]\d"));
-    let guessed = truthy(event.raw.get("default_times"));
+    // Hours the PDF prints but nobody could read are open to correction too.
+    let guessed = truthy(event.raw.get("default_times")) || truthy(event.raw.get("unread_hours"));
     if event.end.is_some() && !guessed {
         return Err("Cette séance possède déjà des horaires complets dans le PDF.".to_owned());
     }
@@ -546,6 +557,7 @@ fn set_times(event: &mut Event, choice: &Value) -> Result<(), String> {
         let restored = original.or_else(|| event.raw.get("schedule_label").cloned()).unwrap_or(Value::Null);
         event.raw.insert("schedule_label".to_owned(), restored);
         event.raw.shift_remove("default_times");
+        event.raw.shift_remove("unread_hours");
         event.raw.shift_remove("pdf_start");
         event.raw.insert("user_times".to_owned(), json!(true));
         (event.start, event.end) = (None, None);
@@ -567,6 +579,7 @@ fn set_times(event: &mut Event, choice: &Value) -> Result<(), String> {
     }
     event.raw.insert("user_times".to_owned(), json!(true));
     event.raw.shift_remove("default_times");
+    event.raw.shift_remove("unread_hours");
     (event.start, event.end) = (Some(start), end);
     if end.is_none() {
         let label = format!("À partir de {} (fin non précisée)", start.french());

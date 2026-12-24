@@ -120,7 +120,17 @@ pub fn reference_date(filename: &str, metadata: &BTreeMap<String, String>) -> Re
 
 /// Parse a single `Début`/`Fin` cell.
 pub fn parse_time(value: &str) -> Result<Time, EdtError> {
-    let found = TIME_RE.captures(value).ok_or_else(|| EdtError::time("horaire illisible"))?;
+    let unreadable = || EdtError::time("horaire illisible");
+    if fold(text::strip(value)) == "midi" {
+        return Ok(Time { hour: 12, minute: 0 });
+    }
+    let found = TIME_RE.captures(value).ok_or_else(unreadable)?;
+    // `09h3O` (a letter) or `9h5`: the minutes are there and cannot be read.
+    // Taking the hour alone would be a silent mistake.
+    let rest = &value[found.get(0).map_or(0, |whole| whole.end())..];
+    if rest.starts_with(|c: char| c.is_alphanumeric()) {
+        return Err(unreadable());
+    }
     Time::new(text::int(&found["hour"]), number(&found, "minute").unwrap_or(0))
         .ok_or_else(|| EdtError::time("horaire hors limites"))
 }
@@ -170,6 +180,15 @@ pub fn parse_day_month(value: &str, reference: Date, week_start: Option<Date>) -
     Date::new(year, month, day).ok_or_else(|| EdtError::date("date inexistante au calendrier"))
 }
 
+/// The weekday a Date cell names, 0 for Monday: `Mardi 08/09`, `mar. 08/09`.
+pub fn printed_weekday(value: &str) -> Option<i64> {
+    let folded = fold(value);
+    let named = folded
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .find_map(|word| WEEKDAYS.iter().position(|name| word == *name || (word.len() == 3 && name.starts_with(word))));
+    named.map(|index| index as i64)
+}
+
 /// `13:30-17:00`, the form stored in `Groups.time_ranges`.
 pub fn format_range(start: Time, end: Time) -> String {
     format!("{}-{}", start.colon(), end.colon())
@@ -199,7 +218,9 @@ mod tests {
         {
             assert_eq!(parse_time(text).unwrap(), Time::new(hour, minute).unwrap(), "{text}");
         }
-        assert_eq!(parse_time("midi").unwrap_err().message, "horaire illisible");
+        assert_eq!(parse_time("soir").unwrap_err().message, "horaire illisible");
+        assert_eq!(parse_time("Midi").unwrap(), Time::new(12, 0).unwrap());
+        assert!(parse_time("09h3O").is_err() && parse_time("9h5").is_err());
         assert_eq!(parse_time("25h00").unwrap_err().message, "horaire hors limites");
     }
 

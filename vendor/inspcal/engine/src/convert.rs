@@ -563,7 +563,7 @@ fn respond(
     // missing one: the reviewer knows the real slot, the default only guesses.
     let editable: Vec<String> = events()
         .filter(|event| {
-            (event.end.is_none() || truthy(event.raw.get("default_times")))
+            (event.end.is_none() || truthy(event.raw.get("default_times")) || truthy(event.raw.get("unread_hours")))
                 && event.last_date() == event.date
                 && !crate::events::is_holiday(event)
         })
@@ -794,6 +794,42 @@ mod tests {
         assert_eq!(body["lv1_sessions"].as_array().unwrap().len(), 1);
         assert_eq!(body["parsed"][0]["timetable"], body["timetable"]);
         assert_eq!(body["partial"], false);
+    }
+
+    #[test]
+    fn an_unreadable_hour_is_asked_for_and_filled_in() {
+        let mut reader = |_: &[u8], file: &str| {
+            let rows: [&[&str]; 2] = [
+                &["07/09", "09h3O", "12h00", "Droit", "", "FI", "C101", "", ""],
+                &["08/09", "09h00", "10h00", "Gestion", "", "FI", "C102", "", ""],
+            ];
+            Ok(document_of(file, vec![page_of(&HEADERS, &rows)]))
+        };
+        let mut send = |fields: Value, files: &[Upload]| -> Value {
+            serde_json::from_str(&convert(&fields.to_string(), files, &mut reader, 1_788_000_000)).unwrap()
+        };
+        let codes = |body: &Value| -> Vec<String> {
+            let warnings = body["timetable"]["warnings"].as_array().unwrap();
+            warnings.iter().map(|warning| warning["code"].as_str().unwrap().to_owned()).collect()
+        };
+        let first = send(json!({}), &[pdf(WEEK)]);
+        assert_eq!(first["status"], 200);
+        let body = &first["body"];
+        assert_eq!(codes(body), ["UNREADABLE_HOURS"]);
+        assert_eq!(body["time_sessions"].as_array().unwrap().len(), 1);
+        let calendar = body["download"]["content"].as_str().unwrap_or_default().to_owned();
+        let uid = body["time_sessions"][0]["uid"].as_str().unwrap().to_owned();
+        // The week as the page keeps it comes back with the answer.
+        let answered = send(
+            json!({"timetables": body["parsed"].to_string(),
+                   "time_choices": json!({uid.clone(): {"start": "09:30", "end": "12:00"}}).to_string()}),
+            &[],
+        );
+        assert_eq!(answered["status"], 200, "{answered}");
+        let event = &answered["body"]["timetable"]["events"][0];
+        assert_eq!((event["start"].as_str(), event["end"].as_str()), (Some("09:30"), Some("12:00")));
+        assert!(codes(&answered["body"]).is_empty());
+        assert_ne!(calendar, answered["body"]["download"]["content"].as_str().unwrap_or("-"));
     }
 
     #[test]
